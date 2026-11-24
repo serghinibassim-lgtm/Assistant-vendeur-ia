@@ -1,0 +1,41 @@
+# === Backend (Spring Boot / Maven) ===
+target/
+.mvn/wrapper/maven-wrapper.jar
+*.class
+*.jar
+*.war
+*.ear
+*.log
+*.tmp
+
+# === Frontend (Angular) ===
+frontend/**/node_modules/
+frontend/**/dist/
+frontend/**/.angular/
+frontend/**/coverage/
+npm-debug.log*
+yarn-error.log*
+
+# === IDE / OS ===
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+.DS_Store
+Thumbs.db
+
+# === Secrets / environnement ===
+.env
+.env.*
+*.pem
+*.key
+application.properties
+application-local.properties
+application-prod.properties
+
+# === Divers ===
+chaier-de-charge.md
+todo.md
+HELP.md
+*.yml.bak

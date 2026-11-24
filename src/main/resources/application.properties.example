@@ -1,0 +1,19 @@
+spring.application.name=Assistant vendeur IA
+
+# PostgreSQL Database
+spring.datasource.url=jdbc:postgresql://localhost:5432/assistant-vendeur
+spring.datasource.username=bassim
+spring.datasource.password=CHANGE_ME
+spring.datasource.driver-class-name=org.postgresql.Driver
+
+# JPA / Hibernate
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+spring.jpa.properties.hibernate.format_sql=true
+
+# JWT
+app.jwt.secret=CHANGE_ME_BASE64_SECRET
+app.jwt.expiration=3600000
+
+# Server
+server.port=8080

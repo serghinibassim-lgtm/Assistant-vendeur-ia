@@ -1,0 +1,43 @@
+<div class="p-6">
+  <h1 class="text-2xl font-bold mb-4">Produits</h1>
+  <form (ngSubmit)="submit()" class="bg-white p-4 rounded shadow mb-6 grid grid-cols-1 md:grid-cols-6 gap-2">
+    <input [(ngModel)]="form.sku" name="sku" placeholder="SKU" class="border p-2 rounded" required />
+    <input [(ngModel)]="form.name" name="name" placeholder="Nom" class="border p-2 rounded" required />
+    <input [(ngModel)]="form.description" name="description" placeholder="Description" class="border p-2 rounded" />
+    <input [(ngModel)]="form.price" name="price" type="number" step="0.01" placeholder="Prix" class="border p-2 rounded" required />
+    <select [(ngModel)]="form.categoryId" name="categoryId" class="border p-2 rounded">
+      <option [ngValue]="null">-- Catégorie --</option>
+      <option *ngFor="let c of categories" [ngValue]="c.id">{{ c.name }}</option>
+    </select>
+    <div class="flex gap-2">
+      <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded">{{ editingId ? 'Modifier' : 'Ajouter' }}</button>
+      <button type="button" (click)="reset()" class="bg-gray-300 px-4 py-2 rounded">Annuler</button>
+    </div>
+  </form>
+
+  <table class="w-full bg-white rounded shadow">
+    <thead class="bg-gray-100">
+      <tr>
+        <th class="p-2 text-left">SKU</th>
+        <th class="p-2 text-left">Nom</th>
+        <th class="p-2 text-left">Prix</th>
+        <th class="p-2 text-left">Catégorie</th>
+        <th class="p-2 text-left">Actif</th>
+        <th class="p-2"></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr *ngFor="let p of products" class="border-t">
+        <td class="p-2">{{ p.sku }}</td>
+        <td class="p-2">{{ p.name }}</td>
+        <td class="p-2">{{ p.price }}</td>
+        <td class="p-2">{{ p.categoryName }}</td>
+        <td class="p-2">{{ p.active ? 'Oui' : 'Non' }}</td>
+        <td class="p-2 space-x-2">
+          <button (click)="edit(p)" class="text-blue-600">Modifier</button>
+          <button (click)="remove(p.id)" class="text-red-600">Supprimer</button>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>

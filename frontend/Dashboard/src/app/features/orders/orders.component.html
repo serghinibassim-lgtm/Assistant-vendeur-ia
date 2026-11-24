@@ -1,0 +1,51 @@
+<div class="p-6">
+  <h1 class="text-2xl font-bold mb-4">Commandes</h1>
+
+  <div class="bg-white p-4 rounded shadow mb-6">
+    <h2 class="font-semibold mb-2">Nouvelle commande</h2>
+    <select [(ngModel)]="customerId" class="border p-2 rounded mb-2 w-full">
+      <option [ngValue]="null">-- Client --</option>
+      <option *ngFor="let c of customers" [ngValue]="c.id">{{ c.fullName }}</option>
+    </select>
+    <div *ngFor="let line of lines; let i = index" class="flex gap-2 mb-2">
+      <select [(ngModel)]="line.productId" class="border p-2 rounded flex-1">
+        <option [ngValue]="null">-- Produit --</option>
+        <option *ngFor="let p of products" [ngValue]="p.id">{{ p.name }}</option>
+      </select>
+      <input [(ngModel)]="line.quantity" type="number" min="1" class="border p-2 rounded w-24" />
+      <button type="button" (click)="removeLine(i)" class="bg-red-500 text-white px-3 rounded">X</button>
+    </div>
+    <div class="flex gap-2">
+      <button type="button" (click)="addLine()" class="bg-gray-300 px-4 py-2 rounded">+ Ligne</button>
+      <button type="button" (click)="submit()" class="bg-blue-600 text-white px-4 py-2 rounded">Creer</button>
+    </div>
+    <p *ngIf="message" class="mt-2 text-sm">{{ message }}</p>
+  </div>
+
+  <table class="w-full bg-white rounded shadow">
+    <thead class="bg-gray-100">
+      <tr>
+        <th class="p-2 text-left">N°</th>
+        <th class="p-2 text-left">Client</th>
+        <th class="p-2 text-left">Total</th>
+        <th class="p-2 text-left">Statut</th>
+        <th class="p-2 text-left">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr *ngFor="let o of orders" class="border-t">
+        <td class="p-2">{{ o.orderNumber }}</td>
+        <td class="p-2">{{ o.customerId }}</td>
+        <td class="p-2">{{ o.total }}</td>
+        <td class="p-2">
+          <select [ngModel]="o.status" (ngModelChange)="updateStatus(o.id, $event)" class="border p-1 rounded">
+            <option *ngFor="let s of statuses" [value]="s">{{ s }}</option>
+          </select>
+        </td>
+        <td class="p-2">
+          <button (click)="cancel(o.id)" class="text-red-600">Annuler</button>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
