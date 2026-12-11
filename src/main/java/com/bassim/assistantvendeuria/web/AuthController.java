@@ -1,9 +1,14 @@
 package com.bassim.assistantvendeuria.web;
 
 import com.bassim.assistantvendeuria.dto.LoginRequest;
+import com.bassim.assistantvendeuria.dto.UserRequestDTO;
+import com.bassim.assistantvendeuria.dto.UserResponseDTO;
 import com.bassim.assistantvendeuria.services.AuthService;
+import com.bassim.assistantvendeuria.services.UserServices;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,12 +24,14 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final UserServices userServices;
 
     @Value("${app.jwt.expiration}")
     private long jwtExpiration;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, UserServices userServices) {
         this.authService = authService;
+        this.userServices = userServices;
     }
 
     @PostMapping("/login")
@@ -46,5 +53,10 @@ public class AuthController {
                 "message", "Connexion reussie",
                 "token", token
         ));
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<UserResponseDTO> register(@Valid @RequestBody UserRequestDTO request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(userServices.createUser(request));
     }
 }
