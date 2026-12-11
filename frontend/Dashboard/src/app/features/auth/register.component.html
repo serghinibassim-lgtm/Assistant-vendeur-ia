@@ -1,0 +1,38 @@
+<div class="min-h-screen flex items-center justify-center bg-gray-100">
+  <form (ngSubmit)="submit()" class="bg-white p-8 rounded shadow w-96 space-y-4">
+    <h1 class="text-2xl font-bold text-center">Creer un compte</h1>
+    <p class="text-sm text-gray-500 text-center">
+      Rejoignez le Dashboard Assistant Vendeur
+    </p>
+
+    <div class="grid grid-cols-2 gap-3">
+      <input [(ngModel)]="firstname" name="firstname" type="text" placeholder="Prenom" required
+             autocomplete="given-name" class="w-full border p-2 rounded" />
+      <input [(ngModel)]="lastname" name="lastname" type="text" placeholder="Nom" required
+             autocomplete="family-name" class="w-full border p-2 rounded" />
+    </div>
+
+    <input [(ngModel)]="email" name="email" type="email" placeholder="Email" required
+           autocomplete="email" class="w-full border p-2 rounded" />
+
+    <input [(ngModel)]="password" name="password" type="password" placeholder="Mot de passe" required
+           autocomplete="new-password" class="w-full border p-2 rounded" />
+    <p class="text-xs text-gray-500 -mt-2">Minimum 8 caracteres</p>
+
+    <input [(ngModel)]="confirmPassword" name="confirmPassword" type="password"
+           placeholder="Confirmer le mot de passe" required autocomplete="new-password"
+           class="w-full border p-2 rounded" />
+
+    <button type="submit" [disabled]="loading"
+            class="w-full bg-blue-600 text-white p-2 rounded hover:bg-blue-700 disabled:opacity-50">
+      {{ loading ? 'Inscription...' : "S'inscrire" }}
+    </button>
+
+    <p *ngIf="error" class="text-red-600 text-sm text-center">{{ error }}</p>
+
+    <p class="text-sm text-center text-gray-600">
+      Deja un compte ?
+      <a routerLink="/login" class="text-blue-600 hover:underline">Se connecter</a>
+    </p>
+  </form>
+</div>

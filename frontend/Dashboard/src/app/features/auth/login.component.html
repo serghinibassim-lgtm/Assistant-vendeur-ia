@@ -1,6 +1,9 @@
 <div class="min-h-screen flex items-center justify-center bg-gray-100">
   <form (ngSubmit)="submit()" class="bg-white p-8 rounded shadow w-96 space-y-4">
     <h1 class="text-2xl font-bold text-center">Connexion Dashboard</h1>
+    <p *ngIf="registered" class="text-green-600 text-sm text-center">
+      Compte cree avec succes. Vous pouvez maintenant vous connecter.
+    </p>
     <input [(ngModel)]="email" name="email" type="email" placeholder="Email" required
            class="w-full border p-2 rounded" />
     <input [(ngModel)]="password" name="password" type="password" placeholder="Mot de passe" required
@@ -10,5 +13,9 @@
       {{ loading ? 'Connexion...' : 'Se connecter' }}
     </button>
     <p *ngIf="error" class="text-red-600 text-sm text-center">{{ error }}</p>
+    <p class="text-sm text-center text-gray-600">
+      Pas encore de compte ?
+      <a routerLink="/register" class="text-blue-600 hover:underline">Creer un compte</a>
+    </p>
   </form>
 </div>

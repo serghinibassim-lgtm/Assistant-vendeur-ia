@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { BehaviorSubject, Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { LoginRequest, LoginResponse } from '../models/auth.model';
+import { LoginRequest, LoginResponse, RegisterRequest, User } from '../models/auth.model';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -22,6 +22,10 @@ export class AuthService {
           this.authState.next(true);
         })
       );
+  }
+
+  register(payload: RegisterRequest): Observable<User> {
+    return this.http.post<User>(`${environment.apiUrl}/api/auth/register`, payload);
   }
 
   logout(): void {
