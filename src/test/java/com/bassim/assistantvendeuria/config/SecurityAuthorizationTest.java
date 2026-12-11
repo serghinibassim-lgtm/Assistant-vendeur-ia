@@ -1,0 +1,161 @@
+package com.bassim.assistantvendeuria.config;
+
+import com.bassim.assistantvendeuria.security.CustomAuthenticationEntryPoint;
+import com.bassim.assistantvendeuria.services.ConversationService;
+import com.bassim.assistantvendeuria.services.CustomUserDetailsService;
+import com.bassim.assistantvendeuria.services.MessageService;
+import com.bassim.assistantvendeuria.services.ProductService;
+import com.bassim.assistantvendeuria.services.UserServices;
+import com.bassim.assistantvendeuria.web.ConversationController;
+import com.bassim.assistantvendeuria.web.ProductController;
+import com.bassim.assistantvendeuria.web.UsersController;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.Instant;
+import java.util.List;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(controllers = {ProductController.class, UsersController.class, ConversationController.class})
+@Import({SecurityConfig.class, JwtConfig.class, CustomAuthenticationEntryPoint.class})
+@TestPropertySource(properties = "app.jwt.secret=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+class SecurityAuthorizationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JwtEncoder jwtEncoder;
+
+    @MockitoBean
+    private ProductService productService;
+
+    @MockitoBean
+    private UserServices userServices;
+
+    @MockitoBean
+    private ConversationService conversationService;
+
+    @MockitoBean
+    private MessageService messageService;
+
+    @MockitoBean
+    private CustomUserDetailsService customUserDetailsService;
+
+    @MockitoBean
+    private PasswordEncoder passwordEncoder;
+
+    private String token(String... roles) {
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .subject("test@assistant-vendeur.com")
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(3600))
+                .claim("roles", List.of(roles))
+                .build();
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+    }
+
+    @Test
+    void productListWithoutTokenReturns401() throws Exception {
+        mockMvc.perform(get("/products"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void productListWithUserRoleReturns403() throws Exception {
+        mockMvc.perform(get("/products")
+                        .header("Authorization", "Bearer " + token("ROLE_USER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void productListWithSellerRoleReturns200() throws Exception {
+        mockMvc.perform(get("/products")
+                        .header("Authorization", "Bearer " + token("ROLE_SELLER")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void productListWithAdminRoleReturns200() throws Exception {
+        mockMvc.perform(get("/products")
+                        .header("Authorization", "Bearer " + token("ROLE_ADMIN")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void createProductWithSellerRoleReturns403() throws Exception {
+        mockMvc.perform(post("/products")
+                        .with(csrf())
+                        .header("Authorization", "Bearer " + token("ROLE_SELLER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"sku":"SKU-1","name":"Produit test","description":"desc","price":10.00,"categoryId":1,"active":true}
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void createProductWithAdminRoleReturns201() throws Exception {
+        mockMvc.perform(post("/products")
+                        .with(csrf())
+                        .header("Authorization", "Bearer " + token("ROLE_ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"sku":"SKU-1","name":"Produit test","description":"desc","price":10.00,"categoryId":1,"active":true}
+                                """))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void usersEndpointWithSellerRoleReturns403() throws Exception {
+        mockMvc.perform(get("/users/123")
+                        .header("Authorization", "Bearer " + token("ROLE_SELLER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void usersEndpointWithAdminRoleReturns200() throws Exception {
+        mockMvc.perform(get("/users/123")
+                        .header("Authorization", "Bearer " + token("ROLE_ADMIN")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void conversationsWithSellerRoleReturns200() throws Exception {
+        mockMvc.perform(get("/conversations")
+                        .header("Authorization", "Bearer " + token("ROLE_SELLER")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void conversationsWithUserRoleReturns403() throws Exception {
+        mockMvc.perform(get("/conversations")
+                        .header("Authorization", "Bearer " + token("ROLE_USER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void conversationMessagesWithSellerRoleReturns200() throws Exception {
+        mockMvc.perform(get("/conversations/1/messages")
+                        .header("Authorization", "Bearer " + token("ROLE_SELLER")))
+                .andExpect(status().isOk());
+    }
+}

@@ -1,7 +1,9 @@
 package com.bassim.assistantvendeuria.config;
 
 import com.bassim.assistantvendeuria.entities.Category;
+import com.bassim.assistantvendeuria.entities.Conversation;
 import com.bassim.assistantvendeuria.entities.Customer;
+import com.bassim.assistantvendeuria.entities.Message;
 import com.bassim.assistantvendeuria.entities.Order;
 import com.bassim.assistantvendeuria.entities.OrderItem;
 import com.bassim.assistantvendeuria.entities.Product;
@@ -9,11 +11,16 @@ import com.bassim.assistantvendeuria.entities.Role;
 import com.bassim.assistantvendeuria.entities.Stock;
 import com.bassim.assistantvendeuria.entities.StockMovement;
 import com.bassim.assistantvendeuria.entities.User;
+import com.bassim.assistantvendeuria.enums.ConversationStatus;
+import com.bassim.assistantvendeuria.enums.MessageType;
 import com.bassim.assistantvendeuria.enums.MovementType;
 import com.bassim.assistantvendeuria.enums.OrderStatus;
 import com.bassim.assistantvendeuria.enums.RoleName;
+import com.bassim.assistantvendeuria.enums.SenderType;
 import com.bassim.assistantvendeuria.repositories.CategoryRepository;
+import com.bassim.assistantvendeuria.repositories.ConversationRepository;
 import com.bassim.assistantvendeuria.repositories.CustomerRepository;
+import com.bassim.assistantvendeuria.repositories.MessageRepository;
 import com.bassim.assistantvendeuria.repositories.OrderRepository;
 import com.bassim.assistantvendeuria.repositories.ProductRepository;
 import com.bassim.assistantvendeuria.repositories.RoleRepository;
@@ -55,6 +62,8 @@ public class DataInitializer implements CommandLineRunner {
     private final StockRepository stockRepository;
     private final StockMovementRepository stockMovementRepository;
     private final OrderRepository orderRepository;
+    private final ConversationRepository conversationRepository;
+    private final MessageRepository messageRepository;
     private final PasswordEncoder passwordEncoder;
 
     public DataInitializer(RoleRepository roleRepository,
@@ -65,6 +74,8 @@ public class DataInitializer implements CommandLineRunner {
                            StockRepository stockRepository,
                            StockMovementRepository stockMovementRepository,
                            OrderRepository orderRepository,
+                           ConversationRepository conversationRepository,
+                           MessageRepository messageRepository,
                            PasswordEncoder passwordEncoder) {
         this.roleRepository = roleRepository;
         this.userRepository = userRepository;
@@ -74,6 +85,8 @@ public class DataInitializer implements CommandLineRunner {
         this.stockRepository = stockRepository;
         this.stockMovementRepository = stockMovementRepository;
         this.orderRepository = orderRepository;
+        this.conversationRepository = conversationRepository;
+        this.messageRepository = messageRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -96,16 +109,19 @@ public class DataInitializer implements CommandLineRunner {
         seedStocks(products);
         seedStockMovements(products);
         seedOrders(customers, products);
+        List<Conversation> conversations = seedConversations(customers, userRepository.findAll());
+        seedMessages(conversations);
 
         int orderItems = orderRepository.findAll().stream()
                 .mapToInt(order -> order.getItems().size())
                 .sum();
 
         log.info("Donnees de demonstration initialisees : {} utilisateurs, {} categories, {} clients, "
-                        + "{} produits, {} stocks, {} mouvements, {} commandes, {} lignes de commande.",
+                        + "{} produits, {} stocks, {} mouvements, {} commandes, {} lignes de commande, "
+                        + "{} conversations, {} messages.",
                 userRepository.count(), categoryRepository.count(), customerRepository.count(),
                 productRepository.count(), stockRepository.count(), stockMovementRepository.count(),
-                orderRepository.count(), orderItems);
+                orderRepository.count(), orderItems, conversationRepository.count(), messageRepository.count());
     }
 
     private Role ensureRole(RoleName roleName) {
@@ -286,6 +302,79 @@ public class DataInitializer implements CommandLineRunner {
 
             orderRepository.save(order);
         }
+    }
+
+    private List<Conversation> seedConversations(List<Customer> customers, List<User> users) {
+        List<User> agents = users.stream()
+                .filter(user -> user.getRoles() != null && user.getRoles().stream()
+                        .anyMatch(role -> role.getRole() == RoleName.ADMIN || role.getRole() == RoleName.SELLER))
+                .toList();
+
+        List<Conversation> conversations = new ArrayList<>();
+        for (int i = 0; i < TARGET_ROWS; i++) {
+            Conversation conversation = new Conversation();
+            conversation.setCustomer(customers.get(i % customers.size()));
+            conversation.setStatus(ConversationStatus.values()[i % ConversationStatus.values().length]);
+
+            LocalDateTime createdAt = LocalDateTime.now()
+                    .minusDays(TARGET_ROWS - 1 - i)
+                    .withHour(8 + (i % 10))
+                    .withMinute((i * 11) % 60);
+            conversation.setCreatedAt(createdAt);
+            conversation.setUpdatedAt(createdAt.plusMinutes(20 + i));
+
+            if (conversation.getStatus() == ConversationStatus.HUMAN_ACTIVE && !agents.isEmpty()) {
+                conversation.setAssignedAgent(agents.get(i % agents.size()));
+            }
+            conversations.add(conversation);
+        }
+        return conversationRepository.saveAll(conversations);
+    }
+
+    private void seedMessages(List<Conversation> conversations) {
+        List<Message> messages = new ArrayList<>();
+        for (Conversation conversation : conversations) {
+            LocalDateTime start = conversation.getCreatedAt();
+
+            messages.add(message(conversation, SenderType.CUSTOMER, MessageType.TEXT,
+                    "Bonjour, je voudrais des informations sur vos produits.", start));
+
+            if (conversation.getStatus() != ConversationStatus.WAITING_AGENT) {
+                messages.add(message(conversation, SenderType.AI, MessageType.TEXT,
+                        "Bonjour ! Je suis l'assistant de la boutique. Comment puis-je vous aider ?",
+                        start.plusMinutes(1)));
+            }
+
+            switch (conversation.getStatus()) {
+                case WAITING_AGENT -> messages.add(message(conversation, SenderType.CUSTOMER, MessageType.TEXT,
+                        "Je souhaite parler a un vendeur, s'il vous plait.", start.plusMinutes(2)));
+                case HUMAN_ACTIVE -> messages.add(message(conversation, SenderType.HUMAN, MessageType.TEXT,
+                        "Bonjour, je prends le relais pour vous conseiller.",
+                        start.plusMinutes(3), conversation.getAssignedAgent()));
+                case CLOSED -> messages.add(message(conversation, SenderType.SYSTEM, MessageType.TEXT,
+                        "Conversation cloturee.", start.plusMinutes(10)));
+                default -> {
+                }
+            }
+        }
+        messageRepository.saveAll(messages);
+    }
+
+    private Message message(Conversation conversation, SenderType senderType, MessageType messageType,
+                            String content, LocalDateTime createdAt) {
+        return message(conversation, senderType, messageType, content, createdAt, null);
+    }
+
+    private Message message(Conversation conversation, SenderType senderType, MessageType messageType,
+                            String content, LocalDateTime createdAt, User sentBy) {
+        Message message = new Message();
+        message.setConversation(conversation);
+        message.setSenderType(senderType);
+        message.setMessageType(messageType);
+        message.setContent(content);
+        message.setCreatedAt(createdAt);
+        message.setSentBy(sentBy);
+        return message;
     }
 
     private Category category(String name, String description) {

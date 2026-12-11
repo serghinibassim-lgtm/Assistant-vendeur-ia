@@ -54,9 +54,39 @@ public class SecurityConfig {
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // Public
                         .requestMatchers("/", "/error", "/api/auth/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/users").permitAll()
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
+
+                        // Utilisateurs (gestion ADMIN uniquement)
+                        .requestMatchers("/users", "/users/**").hasRole("ADMIN")
+
+                        // Catalogue : consultation ADMIN/SELLER, gestion ADMIN
+                        .requestMatchers(HttpMethod.GET, "/categories", "/categories/**", "/products", "/products/**").hasAnyRole("ADMIN", "SELLER")
+                        .requestMatchers(HttpMethod.POST, "/categories", "/categories/**", "/products", "/products/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/categories", "/categories/**", "/products", "/products/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/categories", "/categories/**", "/products", "/products/**").hasRole("ADMIN")
+
+                        // Stock : consultation ADMIN/SELLER, mouvements/gestion ADMIN
+                        .requestMatchers(HttpMethod.GET, "/stock", "/stock/**").hasAnyRole("ADMIN", "SELLER")
+                        .requestMatchers(HttpMethod.POST, "/stock", "/stock/**").hasRole("ADMIN")
+
+                        // Clients : consultation ADMIN/SELLER, gestion ADMIN
+                        .requestMatchers(HttpMethod.GET, "/customers", "/customers/**").hasAnyRole("ADMIN", "SELLER")
+                        .requestMatchers(HttpMethod.POST, "/customers", "/customers/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/customers", "/customers/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/customers", "/customers/**").hasRole("ADMIN")
+
+                        // Commandes : consultation et gestion ADMIN/SELLER
+                        .requestMatchers("/orders", "/orders/**").hasAnyRole("ADMIN", "SELLER")
+
+                        // Conversations : consultation et prise en charge par ADMIN/SELLER
+                        .requestMatchers("/conversations", "/conversations/**").hasAnyRole("ADMIN", "SELLER")
+
+                        // Endpoints de test protégés
+                        .requestMatchers("/api/protected/admin").hasRole("ADMIN")
+                        .requestMatchers("/api/protected", "/api/protected/**").hasAnyRole("USER", "ADMIN", "SELLER")
+
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(exception ->
