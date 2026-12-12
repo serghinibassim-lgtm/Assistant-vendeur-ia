@@ -6,6 +6,7 @@ import com.bassim.assistantvendeuria.services.CustomUserDetailsService;
 import com.bassim.assistantvendeuria.services.MessageService;
 import com.bassim.assistantvendeuria.services.ProductService;
 import com.bassim.assistantvendeuria.services.UserServices;
+import com.bassim.assistantvendeuria.telegram.TelegramApiException;
 import com.bassim.assistantvendeuria.telegram.TelegramProperties;
 import com.bassim.assistantvendeuria.telegram.TelegramUpdateService;
 import com.bassim.assistantvendeuria.telegram.TelegramWebhookController;
@@ -34,6 +35,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -200,6 +202,18 @@ class SecurityAuthorizationTest {
                 .andExpect(status().isOk());
 
         verify(telegramUpdateService).handle(any());
+    }
+
+    @Test
+    void telegramWebhookReturns200WhenReplySendingFails() throws Exception {
+        doThrow(new TelegramApiException("Echec Telegram (sendMessage) : HTTP 400"))
+                .when(telegramUpdateService).handle(any());
+
+        mockMvc.perform(post("/api/telegram/webhook")
+                        .header(TelegramWebhookController.SECRET_HEADER, "test-secret")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"update_id\":1}"))
+                .andExpect(status().isOk());
     }
 
     @Test

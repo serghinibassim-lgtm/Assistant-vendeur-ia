@@ -184,6 +184,24 @@ class TelegramUpdateServiceTest {
         verifyNoInteractions(customerService, conversationService, messageService);
     }
 
+    @Test
+    void replyFailureDoesNotPropagateAndKeepsCustomerMessage() {
+        when(updateLogRepository.existsByUpdateId(6L)).thenReturn(false);
+        when(customerService.getOrCreateFromTelegram("555", "amira", "Amira Ben"))
+                .thenReturn(customer(7L, "555"));
+        when(conversationService.getOrCreateOpenConversation(7L))
+                .thenReturn(conversation(9L, ConversationStatus.AI_ACTIVE));
+        when(botClient.isConfigured()).thenReturn(true);
+        when(botClient.sendText("555", "Merci"))
+                .thenThrow(new TelegramApiException("Echec Telegram (sendMessage) : HTTP 400"));
+
+        service.handle(textUpdate(6L, 555L, "Bonjour"));
+
+        // Le message client est enregistre, la reponse IA ne l'est pas, l'update est journalise.
+        verify(messageService, times(1)).add(eq(9L), any(MessageRequestDTO.class), isNull());
+        verify(updateLogRepository).save(any(TelegramUpdateLog.class));
+    }
+
     private TelegramUpdate textUpdate(Long updateId, Long chatId, String text) {
         TelegramMessage message = new TelegramMessage(
                 100L + updateId,

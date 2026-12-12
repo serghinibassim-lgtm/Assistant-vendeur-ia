@@ -43,7 +43,14 @@ public class TelegramWebhookController {
             return ResponseEntity.badRequest().build();
         }
 
-        updateService.handle(update);
+        try {
+            updateService.handle(update);
+        } catch (TelegramApiException ex) {
+            // L'update est journalise : repondre 200 evite que Telegram ne le rejoue
+            // indefiniment lorsque seule l'envoi de la reponse a echoue.
+            log.warn("Update Telegram {} traite sans reponse envoyee : {}",
+                    update.updateId(), ex.getMessage());
+        }
         return ResponseEntity.ok().build();
     }
 

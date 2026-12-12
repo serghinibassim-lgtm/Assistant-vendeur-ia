@@ -146,7 +146,14 @@ public class TelegramUpdateService {
             return;
         }
 
-        botClient.sendText(chatId, text);
+        try {
+            botClient.sendText(chatId, text);
+        } catch (TelegramApiException ex) {
+            // Un echec d'envoi ne doit pas annuler l'enregistrement du message client
+            // ni provoquer un rejeu infini de l'update par Telegram.
+            log.warn("Envoi Telegram impossible pour le chat {} : {}", chatId, ex.getMessage());
+            return;
+        }
         messageService.add(conversation.getId(), new MessageRequestDTO(
                 SenderType.AI,
                 MessageType.TEXT,
