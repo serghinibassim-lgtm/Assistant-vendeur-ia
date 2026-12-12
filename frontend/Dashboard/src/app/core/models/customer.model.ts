@@ -1,5 +1,7 @@
 export interface Customer {
   id: number;
   fullName: string;
-  whatsappNumber: string;
+  telegramChatId: string | null;
+  telegramUsername: string | null;
+  phoneNumber: string | null;
 }

@@ -192,21 +192,21 @@ public class DataInitializer implements CommandLineRunner {
 
     private List<Customer> seedCustomers() {
         List<Customer> customers = new ArrayList<>();
-        customers.add(customer("Ahmed Ould Mohamed", "+22236123401"));
-        customers.add(customer("Fatimetou Mint Sidi", "+22236123402"));
-        customers.add(customer("Moussa Ould Cheikh", "+22236123403"));
-        customers.add(customer("Aicha Mint Abdallah", "+22236123404"));
-        customers.add(customer("Yacoub Ould Ahmed", "+22236123405"));
-        customers.add(customer("Mariem Mint Salem", "+22236123406"));
-        customers.add(customer("Sidi Ould Brahim", "+22236123407"));
-        customers.add(customer("Khadija Mint Ely", "+22236123408"));
-        customers.add(customer("Mohamed Ould Taleb", "+22236123409"));
-        customers.add(customer("Zeinabou Mint Moulaye", "+22236123410"));
-        customers.add(customer("Cheikh Ould Dahi", "+22236123411"));
-        customers.add(customer("Lalla Mint Boubacar", "+22236123412"));
-        customers.add(customer("Ismail Ould Mokhtar", "+22236123413"));
-        customers.add(customer("Mina Mint Ahmed", "+22236123414"));
-        customers.add(customer("Abdallahi Ould Sidi", "+22236123415"));
+        customers.add(customer("Ahmed Ould Mohamed", "100000001", "ahmed_demo", "+22236123401"));
+        customers.add(customer("Fatimetou Mint Sidi", "100000002", "fatimetou_demo", "+22236123402"));
+        customers.add(customer("Moussa Ould Cheikh", "100000003", "moussa_demo", "+22236123403"));
+        customers.add(customer("Aicha Mint Abdallah", "100000004", "aicha_demo", "+22236123404"));
+        customers.add(customer("Yacoub Ould Ahmed", "100000005", "yacoub_demo", "+22236123405"));
+        customers.add(customer("Mariem Mint Salem", "100000006", "mariem_demo", "+22236123406"));
+        customers.add(customer("Sidi Ould Brahim", "100000007", "sidi_demo", "+22236123407"));
+        customers.add(customer("Khadija Mint Ely", "100000008", "khadija_demo", "+22236123408"));
+        customers.add(customer("Mohamed Ould Taleb", "100000009", "mohamed_demo", "+22236123409"));
+        customers.add(customer("Zeinabou Mint Moulaye", "100000010", "zeinabou_demo", "+22236123410"));
+        customers.add(customer("Cheikh Ould Dahi", "100000011", "cheikh_demo", "+22236123411"));
+        customers.add(customer("Lalla Mint Boubacar", "100000012", "lalla_demo", "+22236123412"));
+        customers.add(customer("Ismail Ould Mokhtar", "100000013", "ismail_demo", "+22236123413"));
+        customers.add(customer("Mina Mint Ahmed", "100000014", "mina_demo", "+22236123414"));
+        customers.add(customer("Abdallahi Ould Sidi", "100000015", "abdallahi_demo", "+22236123415"));
         return customerRepository.saveAll(customers);
     }
 
@@ -384,10 +384,13 @@ public class DataInitializer implements CommandLineRunner {
         return category;
     }
 
-    private Customer customer(String fullName, String whatsappNumber) {
+    private Customer customer(String fullName, String telegramChatId,
+                              String telegramUsername, String phoneNumber) {
         Customer customer = new Customer();
         customer.setFullName(fullName);
-        customer.setWhatsappNumber(whatsappNumber);
+        customer.setTelegramChatId(telegramChatId);
+        customer.setTelegramUsername(telegramUsername);
+        customer.setPhoneNumber(phoneNumber);
         return customer;
     }
 

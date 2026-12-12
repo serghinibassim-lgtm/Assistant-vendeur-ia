@@ -1,0 +1,219 @@
+package com.bassim.assistantvendeuria.telegram;
+
+import com.bassim.assistantvendeuria.dto.MessageRequestDTO;
+import com.bassim.assistantvendeuria.entities.Conversation;
+import com.bassim.assistantvendeuria.entities.Customer;
+import com.bassim.assistantvendeuria.entities.TelegramUpdateLog;
+import com.bassim.assistantvendeuria.enums.ConversationStatus;
+import com.bassim.assistantvendeuria.enums.MessageType;
+import com.bassim.assistantvendeuria.enums.SenderType;
+import com.bassim.assistantvendeuria.repositories.TelegramUpdateLogRepository;
+import com.bassim.assistantvendeuria.services.ConversationService;
+import com.bassim.assistantvendeuria.services.CustomerService;
+import com.bassim.assistantvendeuria.services.MessageService;
+import com.bassim.assistantvendeuria.telegram.dto.TelegramCallbackQuery;
+import com.bassim.assistantvendeuria.telegram.dto.TelegramChat;
+import com.bassim.assistantvendeuria.telegram.dto.TelegramMessage;
+import com.bassim.assistantvendeuria.telegram.dto.TelegramUpdate;
+import com.bassim.assistantvendeuria.telegram.dto.TelegramUser;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class TelegramUpdateServiceTest {
+
+    @Mock
+    private CustomerService customerService;
+
+    @Mock
+    private ConversationService conversationService;
+
+    @Mock
+    private MessageService messageService;
+
+    @Mock
+    private TelegramUpdateLogRepository updateLogRepository;
+
+    @Mock
+    private TelegramBotClient botClient;
+
+    private TelegramProperties properties;
+    private TelegramUpdateService service;
+
+    @BeforeEach
+    void setUp() {
+        properties = new TelegramProperties();
+        properties.getBot().setWelcomeMessage("Bienvenue");
+        properties.getBot().setHelpMessage("Aide");
+        properties.getBot().setDefaultReply("Merci");
+        properties.getBot().setUnsupportedMessage("Texte uniquement");
+        service = new TelegramUpdateService(
+                customerService,
+                conversationService,
+                messageService,
+                updateLogRepository,
+                botClient,
+                properties
+        );
+    }
+
+    @Test
+    void startCommandCreatesCustomerConversationAndSendsWelcome() {
+        when(updateLogRepository.existsByUpdateId(1L)).thenReturn(false);
+        when(customerService.getOrCreateFromTelegram("555", "amira", "Amira Ben"))
+                .thenReturn(customer(7L, "555"));
+        when(conversationService.getOrCreateOpenConversation(7L))
+                .thenReturn(conversation(9L, ConversationStatus.AI_ACTIVE));
+        when(botClient.isConfigured()).thenReturn(true);
+
+        service.handle(textUpdate(1L, 555L, "/start"));
+
+        ArgumentCaptor<MessageRequestDTO> messages = ArgumentCaptor.forClass(MessageRequestDTO.class);
+        verify(messageService, times(2)).add(eq(9L), messages.capture(), isNull());
+        assertThat(messages.getAllValues())
+                .extracting(MessageRequestDTO::senderType)
+                .containsExactly(SenderType.CUSTOMER, SenderType.AI);
+        assertThat(messages.getAllValues().get(0).content()).isEqualTo("/start");
+        assertThat(messages.getAllValues().get(1).content()).isEqualTo("Bienvenue");
+        verify(botClient).sendText("555", "Bienvenue");
+        verify(updateLogRepository).save(any(TelegramUpdateLog.class));
+    }
+
+    @Test
+    void commandWithBotSuffixIsRecognized() {
+        when(updateLogRepository.existsByUpdateId(2L)).thenReturn(false);
+        when(customerService.getOrCreateFromTelegram("555", "amira", "Amira Ben"))
+                .thenReturn(customer(7L, "555"));
+        when(conversationService.getOrCreateOpenConversation(7L))
+                .thenReturn(conversation(9L, ConversationStatus.AI_ACTIVE));
+        when(botClient.isConfigured()).thenReturn(true);
+
+        service.handle(textUpdate(2L, 555L, "/help@AssistantVendeurBot"));
+
+        verify(botClient).sendText("555", "Aide");
+    }
+
+    @Test
+    void duplicateUpdateIsIgnored() {
+        when(updateLogRepository.existsByUpdateId(1L)).thenReturn(true);
+
+        service.handle(textUpdate(1L, 555L, "/start"));
+
+        verifyNoInteractions(customerService, conversationService, messageService, botClient);
+        verify(updateLogRepository, never()).save(any(TelegramUpdateLog.class));
+    }
+
+    @Test
+    void humanActiveConversationDoesNotSendAutomaticReply() {
+        when(updateLogRepository.existsByUpdateId(3L)).thenReturn(false);
+        when(customerService.getOrCreateFromTelegram("555", "amira", "Amira Ben"))
+                .thenReturn(customer(7L, "555"));
+        when(conversationService.getOrCreateOpenConversation(7L))
+                .thenReturn(conversation(9L, ConversationStatus.HUMAN_ACTIVE));
+
+        service.handle(textUpdate(3L, 555L, "Bonjour"));
+
+        verify(messageService).add(eq(9L), any(MessageRequestDTO.class), isNull());
+        verify(botClient, never()).sendText(anyString(), anyString());
+        verify(updateLogRepository).save(any(TelegramUpdateLog.class));
+    }
+
+    @Test
+    void nonTextMessageIsStoredWithMediaTypeAndAnswered() {
+        when(updateLogRepository.existsByUpdateId(4L)).thenReturn(false);
+        when(customerService.getOrCreateFromTelegram("555", "amira", "Amira Ben"))
+                .thenReturn(customer(7L, "555"));
+        when(conversationService.getOrCreateOpenConversation(7L))
+                .thenReturn(conversation(9L, ConversationStatus.AI_ACTIVE));
+        when(botClient.isConfigured()).thenReturn(true);
+
+        TelegramMessage message = new TelegramMessage(
+                14L,
+                new TelegramUser(555L, false, "Amira", "Ben", "amira", "fr"),
+                new TelegramChat(555L, "private", null, "amira", "Amira", "Ben"),
+                1700000000,
+                null,
+                null,
+                List.of("photo-file-id"),
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        service.handle(new TelegramUpdate(4L, message, null));
+
+        ArgumentCaptor<MessageRequestDTO> messages = ArgumentCaptor.forClass(MessageRequestDTO.class);
+        verify(messageService, times(2)).add(eq(9L), messages.capture(), isNull());
+        assertThat(messages.getAllValues().get(0).messageType()).isEqualTo(MessageType.IMAGE);
+        assertThat(messages.getAllValues().get(0).content()).isEqualTo("[Image]");
+        verify(botClient).sendText("555", "Texte uniquement");
+    }
+
+    @Test
+    void callbackQueryIsAcknowledged() {
+        TelegramUser from = new TelegramUser(555L, false, "Amira", "Ben", "amira", "fr");
+        TelegramUpdate update = new TelegramUpdate(
+                5L,
+                null,
+                new TelegramCallbackQuery("callback-1", from, null, "action")
+        );
+        when(updateLogRepository.existsByUpdateId(5L)).thenReturn(false);
+
+        service.handle(update);
+
+        verify(botClient).answerCallbackQuery("callback-1", null);
+        verify(updateLogRepository).save(any(TelegramUpdateLog.class));
+        verifyNoInteractions(customerService, conversationService, messageService);
+    }
+
+    private TelegramUpdate textUpdate(Long updateId, Long chatId, String text) {
+        TelegramMessage message = new TelegramMessage(
+                100L + updateId,
+                new TelegramUser(chatId, false, "Amira", "Ben", "amira", "fr"),
+                new TelegramChat(chatId, "private", null, "amira", "Amira", "Ben"),
+                1700000000,
+                text,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+        return new TelegramUpdate(updateId, message, null);
+    }
+
+    private Customer customer(Long id, String telegramChatId) {
+        Customer customer = new Customer();
+        customer.setId(id);
+        customer.setTelegramChatId(telegramChatId);
+        customer.setFullName("Amira Ben");
+        return customer;
+    }
+
+    private Conversation conversation(Long id, ConversationStatus status) {
+        Conversation conversation = new Conversation();
+        conversation.setId(id);
+        conversation.setStatus(status);
+        return conversation;
+    }
+}

@@ -6,10 +6,15 @@ import com.bassim.assistantvendeuria.services.CustomUserDetailsService;
 import com.bassim.assistantvendeuria.services.MessageService;
 import com.bassim.assistantvendeuria.services.ProductService;
 import com.bassim.assistantvendeuria.services.UserServices;
+import com.bassim.assistantvendeuria.telegram.TelegramProperties;
+import com.bassim.assistantvendeuria.telegram.TelegramUpdateService;
+import com.bassim.assistantvendeuria.telegram.TelegramWebhookController;
+import com.bassim.assistantvendeuria.telegram.dto.TelegramUpdate;
 import com.bassim.assistantvendeuria.web.ConversationController;
 import com.bassim.assistantvendeuria.web.ProductController;
 import com.bassim.assistantvendeuria.web.UsersController;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -27,14 +32,21 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Instant;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = {ProductController.class, UsersController.class, ConversationController.class})
-@Import({SecurityConfig.class, JwtConfig.class, CustomAuthenticationEntryPoint.class})
-@TestPropertySource(properties = "app.jwt.secret=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+@WebMvcTest(controllers = {ProductController.class, UsersController.class, ConversationController.class,
+        TelegramWebhookController.class})
+@Import({SecurityConfig.class, JwtConfig.class, CustomAuthenticationEntryPoint.class, TelegramProperties.class})
+@TestPropertySource(properties = {
+        "app.jwt.secret=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+        "telegram.webhook.secret=test-secret"
+})
 class SecurityAuthorizationTest {
 
     @Autowired
@@ -54,6 +66,9 @@ class SecurityAuthorizationTest {
 
     @MockitoBean
     private MessageService messageService;
+
+    @MockitoBean
+    private TelegramUpdateService telegramUpdateService;
 
     @MockitoBean
     private CustomUserDetailsService customUserDetailsService;
@@ -157,5 +172,62 @@ class SecurityAuthorizationTest {
         mockMvc.perform(get("/conversations/1/messages")
                         .header("Authorization", "Bearer " + token("ROLE_SELLER")))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void telegramWebhookWithoutSecretReturns403() throws Exception {
+        mockMvc.perform(post("/api/telegram/webhook")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"update_id\":1}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void telegramWebhookWithInvalidSecretReturns403() throws Exception {
+        mockMvc.perform(post("/api/telegram/webhook")
+                        .header(TelegramWebhookController.SECRET_HEADER, "wrong-secret")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"update_id\":1}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void telegramWebhookWithValidSecretReturns200() throws Exception {
+        mockMvc.perform(post("/api/telegram/webhook")
+                        .header(TelegramWebhookController.SECRET_HEADER, "test-secret")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"update_id\":1}"))
+                .andExpect(status().isOk());
+
+        verify(telegramUpdateService).handle(any());
+    }
+
+    @Test
+    void telegramWebhookParsesNestedMessagePayload() throws Exception {
+        String payload = """
+                {
+                  "update_id": 1000,
+                  "message": {
+                    "message_id": 10,
+                    "date": 1700000000,
+                    "from": {"id": 123456, "is_bot": false, "first_name": "Test", "username": "test"},
+                    "chat": {"id": 123456, "type": "private", "first_name": "Test", "username": "test"},
+                    "text": "/start"
+                  }
+                }
+                """;
+
+        mockMvc.perform(post("/api/telegram/webhook")
+                        .header(TelegramWebhookController.SECRET_HEADER, "test-secret")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<TelegramUpdate> captor = ArgumentCaptor.forClass(TelegramUpdate.class);
+        verify(telegramUpdateService).handle(captor.capture());
+        assertThat(captor.getValue().updateId()).isEqualTo(1000L);
+        assertThat(captor.getValue().message().messageId()).isEqualTo(10L);
+        assertThat(captor.getValue().message().chat().id()).isEqualTo(123456L);
+        assertThat(captor.getValue().message().text()).isEqualTo("/start");
     }
 }

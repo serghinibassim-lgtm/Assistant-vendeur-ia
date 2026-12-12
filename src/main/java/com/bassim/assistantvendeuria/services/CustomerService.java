@@ -3,9 +3,12 @@ package com.bassim.assistantvendeuria.services;
 import com.bassim.assistantvendeuria.dto.CustomerRequestDTO;
 import com.bassim.assistantvendeuria.dto.CustomerResponseDTO;
 import com.bassim.assistantvendeuria.entities.Customer;
+import com.bassim.assistantvendeuria.exception.ResourceAlreadyExistsException;
 import com.bassim.assistantvendeuria.exception.ResourceNotFoundException;
 import com.bassim.assistantvendeuria.repositories.CustomerRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 
@@ -18,49 +21,115 @@ public class CustomerService {
         this.repository = repository;
     }
 
+    @Transactional
     public CustomerResponseDTO create(CustomerRequestDTO dto) {
-        Customer c = new Customer();
-        c.setFullName(dto.fullName());
-        c.setWhatsappNumber(dto.whatsappNumber());
-        Customer saved = repository.save(c);
-        return new CustomerResponseDTO(saved.getId(), saved.getFullName(), saved.getWhatsappNumber());
+        String chatId = normalize(dto.telegramChatId());
+        ensureChatIdAvailable(chatId, null);
+
+        Customer customer = new Customer();
+        apply(customer, dto);
+        return toResponse(repository.save(customer));
     }
 
-    public Customer getOrCreate(String whatsappNumber, String fullName) {
-        return repository.findByWhatsappNumber(whatsappNumber)
+    /**
+     * Recupere le client lie au chat Telegram ou le cree.
+     * Les informations Telegram (pseudo, nom) sont rafraichies a chaque message.
+     */
+    @Transactional
+    public Customer getOrCreateFromTelegram(String telegramChatId, String telegramUsername, String fullName) {
+        if (!StringUtils.hasText(telegramChatId)) {
+            throw new IllegalArgumentException("L'identifiant du chat Telegram est obligatoire");
+        }
+
+        String chatId = telegramChatId.trim();
+        Customer customer = repository.findByTelegramChatId(chatId)
                 .orElseGet(() -> {
-                    Customer c = new Customer();
-                    c.setWhatsappNumber(whatsappNumber);
-                    c.setFullName(fullName);
-                    return repository.save(c);
+                    Customer created = new Customer();
+                    created.setTelegramChatId(chatId);
+                    return created;
                 });
+
+        if (StringUtils.hasText(telegramUsername)) {
+            customer.setTelegramUsername(normalizeUsername(telegramUsername));
+        }
+        if (StringUtils.hasText(fullName)) {
+            customer.setFullName(fullName.trim());
+        }
+
+        return repository.save(customer);
     }
 
     public List<CustomerResponseDTO> findAll() {
         return repository.findAll().stream()
-                .map(c -> new CustomerResponseDTO(c.getId(), c.getFullName(), c.getWhatsappNumber()))
+                .map(this::toResponse)
                 .toList();
     }
 
     public CustomerResponseDTO findById(Long id) {
-        Customer c = repository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Client introuvable : " + id));
-        return new CustomerResponseDTO(c.getId(), c.getFullName(), c.getWhatsappNumber());
+        return toResponse(getCustomer(id));
     }
 
+    @Transactional
     public CustomerResponseDTO update(Long id, CustomerRequestDTO dto) {
-        Customer c = repository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Client introuvable : " + id));
-        c.setFullName(dto.fullName());
-        c.setWhatsappNumber(dto.whatsappNumber());
-        Customer saved = repository.save(c);
-        return new CustomerResponseDTO(saved.getId(), saved.getFullName(), saved.getWhatsappNumber());
+        Customer customer = getCustomer(id);
+        String chatId = normalize(dto.telegramChatId());
+        ensureChatIdAvailable(chatId, id);
+
+        apply(customer, dto);
+        return toResponse(repository.save(customer));
     }
 
+    @Transactional
     public void delete(Long id) {
         if (!repository.existsById(id)) {
             throw new ResourceNotFoundException("Client introuvable : " + id);
         }
         repository.deleteById(id);
+    }
+
+    private Customer getCustomer(Long id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Client introuvable : " + id));
+    }
+
+    private void apply(Customer customer, CustomerRequestDTO dto) {
+        customer.setFullName(dto.fullName() != null ? dto.fullName().trim() : null);
+        customer.setTelegramChatId(normalize(dto.telegramChatId()));
+        customer.setTelegramUsername(normalizeUsername(dto.telegramUsername()));
+        customer.setPhoneNumber(normalize(dto.phoneNumber()));
+    }
+
+    private void ensureChatIdAvailable(String chatId, Long currentCustomerId) {
+        if (!StringUtils.hasText(chatId)) {
+            return;
+        }
+        repository.findByTelegramChatId(chatId).ifPresent(existing -> {
+            if (currentCustomerId == null || !existing.getId().equals(currentCustomerId)) {
+                throw new ResourceAlreadyExistsException(
+                        "Un client est deja associe au chat Telegram : " + chatId);
+            }
+        });
+    }
+
+    private CustomerResponseDTO toResponse(Customer customer) {
+        return new CustomerResponseDTO(
+                customer.getId(),
+                customer.getFullName(),
+                customer.getTelegramChatId(),
+                customer.getTelegramUsername(),
+                customer.getPhoneNumber()
+        );
+    }
+
+    private String normalize(String value) {
+        return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    private String normalizeUsername(String value) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        String username = value.trim();
+        return username.startsWith("@") ? username.substring(1) : username;
     }
 }
