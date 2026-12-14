@@ -1,5 +1,6 @@
 package com.bassim.assistantvendeuria.telegram;
 
+import com.bassim.assistantvendeuria.ai.AiService;
 import com.bassim.assistantvendeuria.dto.MessageRequestDTO;
 import com.bassim.assistantvendeuria.entities.Conversation;
 import com.bassim.assistantvendeuria.entities.Customer;
@@ -18,8 +19,8 @@ import com.bassim.assistantvendeuria.telegram.dto.TelegramUpdate;
 import com.bassim.assistantvendeuria.telegram.dto.TelegramUser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
@@ -39,28 +40,34 @@ public class TelegramUpdateService {
     private final TelegramUpdateLogRepository updateLogRepository;
     private final TelegramBotClient botClient;
     private final TelegramProperties properties;
+    private final AiService aiService;
 
     public TelegramUpdateService(CustomerService customerService,
                                  ConversationService conversationService,
                                  MessageService messageService,
                                  TelegramUpdateLogRepository updateLogRepository,
                                  TelegramBotClient botClient,
-                                 TelegramProperties properties) {
+                                 TelegramProperties properties,
+                                 AiService aiService) {
         this.customerService = customerService;
         this.conversationService = conversationService;
         this.messageService = messageService;
         this.updateLogRepository = updateLogRepository;
         this.botClient = botClient;
         this.properties = properties;
+        this.aiService = aiService;
     }
 
-    @Transactional
     public void handle(TelegramUpdate update) {
         if (update == null || update.updateId() == null) {
             log.warn("Update Telegram ignore : update_id absent");
             return;
         }
-        if (updateLogRepository.existsByUpdateId(update.updateId())) {
+        try {
+            // Marque l'update avant traitement pour absorber les retries Telegram
+            // quand le traitement IA depasse le timeout webhook.
+            updateLogRepository.saveAndFlush(new TelegramUpdateLog(null, update.updateId(), LocalDateTime.now()));
+        } catch (DataIntegrityViolationException duplicate) {
             log.info("Update Telegram {} deja traite, ignore", update.updateId());
             return;
         }
@@ -72,8 +79,6 @@ public class TelegramUpdateService {
         } else {
             log.debug("Update Telegram {} sans message ni callback, ignore", update.updateId());
         }
-
-        updateLogRepository.save(new TelegramUpdateLog(null, update.updateId(), LocalDateTime.now()));
     }
 
     private void handleMessage(TelegramMessage message) {
@@ -115,9 +120,15 @@ public class TelegramUpdateService {
             return;
         }
 
-        String reply = messageType == MessageType.TEXT
-                ? properties.getBot().getDefaultReply()
-                : properties.getBot().getUnsupportedMessage();
+        String reply = null;
+        if (messageType == MessageType.TEXT) {
+            reply = aiService.reply(conversation.getId(), customer.getId()).orElse(null);
+        }
+        if (!StringUtils.hasText(reply)) {
+            reply = messageType == MessageType.TEXT
+                    ? properties.getBot().getDefaultReply()
+                    : properties.getBot().getUnsupportedMessage();
+        }
         sendAutomaticReply(conversation, customer, reply);
     }
 

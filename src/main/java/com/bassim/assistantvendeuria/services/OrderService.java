@@ -102,6 +102,12 @@ public class OrderService {
         return orderRepository.findAll().stream().map(this::toResponse).toList();
     }
 
+    public OrderResponseDTO findByOrderNumber(String orderNumber) {
+        Order o = orderRepository.findByOrderNumber(orderNumber)
+                .orElseThrow(() -> new ResourceNotFoundException("Commande introuvable : " + orderNumber));
+        return toResponse(o);
+    }
+
     @Transactional
     public OrderResponseDTO updateStatus(Long id, OrderStatus status) {
         Order o = orderRepository.findById(id)

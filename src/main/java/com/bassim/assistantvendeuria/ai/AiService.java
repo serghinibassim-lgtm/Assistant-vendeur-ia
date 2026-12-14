@@ -1,0 +1,196 @@
+package com.bassim.assistantvendeuria.ai;
+
+import com.bassim.assistantvendeuria.dto.MessageResponseDTO;
+import com.bassim.assistantvendeuria.services.CategoryService;
+import com.bassim.assistantvendeuria.services.ConversationService;
+import com.bassim.assistantvendeuria.services.MessageService;
+import com.bassim.assistantvendeuria.services.OrderService;
+import com.bassim.assistantvendeuria.services.ProductService;
+import com.bassim.assistantvendeuria.services.StockService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Orchestration des reponses de l'assistant IA.
+ *
+ * Le modele recoit l'historique recent de la conversation et des outils
+ * limites au client courant. Toute erreur (cle absente, quota, timeout)
+ * retourne un Optional vide : l'appelant envoie alors une reponse de secours.
+ */
+@Service
+public class AiService {
+
+    private static final Logger log = LoggerFactory.getLogger(AiService.class);
+
+    private final ObjectProvider<ChatClient.Builder> chatClientBuilderProvider;
+    private final MessageService messageService;
+    private final ProductService productService;
+    private final StockService stockService;
+    private final CategoryService categoryService;
+    private final OrderService orderService;
+    private final ConversationService conversationService;
+    private final PendingOrderService pendingOrderService;
+    private final AiProperties properties;
+
+    private volatile ChatClient chatClient;
+    private volatile boolean chatClientResolved;
+
+    public AiService(ObjectProvider<ChatClient.Builder> chatClientBuilderProvider,
+                     MessageService messageService,
+                     ProductService productService,
+                     StockService stockService,
+                     CategoryService categoryService,
+                     OrderService orderService,
+                     ConversationService conversationService,
+                     PendingOrderService pendingOrderService,
+                     AiProperties properties) {
+        this.chatClientBuilderProvider = chatClientBuilderProvider;
+        this.messageService = messageService;
+        this.productService = productService;
+        this.stockService = stockService;
+        this.categoryService = categoryService;
+        this.orderService = orderService;
+        this.conversationService = conversationService;
+        this.pendingOrderService = pendingOrderService;
+        this.properties = properties;
+    }
+
+    public boolean isEnabled() {
+        return properties.isEnabled() && resolveChatClient() != null;
+    }
+
+    /**
+     * Genere une reponse pour le dernier message client de la conversation.
+     * Le message client doit avoir ete enregistre avant l'appel.
+     */
+    public Optional<String> reply(Long conversationId, Long customerId) {
+        if (!properties.isEnabled()) {
+            log.debug("Assistant IA desactive par configuration");
+            return Optional.empty();
+        }
+        ChatClient chatClient = resolveChatClient();
+        if (chatClient == null) {
+            log.warn("Assistant IA indisponible : aucun modele Spring AI configure "
+                    + "(verifier la cle API du fournisseur IA)");
+            return Optional.empty();
+        }
+
+        List<Message> messages = buildMessages(conversationId);
+        if (messages.size() <= 1) {
+            log.debug("Pas de message client a traiter pour la conversation {}", conversationId);
+            return Optional.empty();
+        }
+
+        try {
+            SalesTools tools = new SalesTools(
+                    conversationId,
+                    customerId,
+                    productService,
+                    stockService,
+                    categoryService,
+                    orderService,
+                    conversationService,
+                    messageService,
+                    pendingOrderService,
+                    properties
+            );
+
+            String answer = chatClient.prompt()
+                    .messages(messages)
+                    .tools(tools)
+                    .call()
+                    .content();
+
+            if (!StringUtils.hasText(answer)) {
+                log.warn("Le modele IA a retourne une reponse vide pour la conversation {}", conversationId);
+                return Optional.empty();
+            }
+            return Optional.of(answer.trim());
+        } catch (RuntimeException ex) {
+            log.warn("Echec de l'appel IA pour la conversation {} : {}", conversationId, ex.getMessage());
+            log.debug("Detail de l'erreur IA", ex);
+            return Optional.empty();
+        }
+    }
+
+    private ChatClient resolveChatClient() {
+        if (!chatClientResolved) {
+            synchronized (this) {
+                if (!chatClientResolved) {
+                    ChatClient.Builder builder = chatClientBuilderProvider.getIfAvailable();
+                    if (builder != null) {
+                        chatClient = builder.build();
+                    }
+                    chatClientResolved = true;
+                }
+            }
+        }
+        return chatClient;
+    }
+
+    List<Message> buildMessages(Long conversationId) {
+        List<Message> messages = new ArrayList<>();
+        messages.add(new SystemMessage(properties.getSystemPrompt()));
+
+        List<MessageResponseDTO> history = messageService.findByConversationId(conversationId);
+        int limit = Math.max(1, properties.getHistoryLimit());
+        int from = Math.max(0, history.size() - limit);
+        for (MessageResponseDTO message : history.subList(from, history.size())) {
+            if (!StringUtils.hasText(message.content())) {
+                continue;
+            }
+            switch (message.senderType()) {
+                case CUSTOMER -> append(messages, new UserMessage(message.content()));
+                case AI -> append(messages, new AssistantMessage(message.content()));
+                case HUMAN -> append(messages, new UserMessage("[Vendeur humain] " + message.content()));
+                case SYSTEM -> {
+                    // Les messages systeme internes ne sont pas envoyes au modele.
+                }
+            }
+        }
+        return messages;
+    }
+
+    /**
+     * Fusionne deux messages consecutifs du meme role : Gemini attend
+     * generalement une alternance user/model dans l'historique.
+     */
+    private void append(List<Message> messages, Message message) {
+        Message last = messages.isEmpty() ? null : messages.get(messages.size() - 1);
+        if (last != null && sameRole(last, message)) {
+            String merged = text(last) + "\n" + text(message);
+            messages.set(messages.size() - 1, message instanceof AssistantMessage
+                    ? new AssistantMessage(merged)
+                    : new UserMessage(merged));
+            return;
+        }
+        messages.add(message);
+    }
+
+    private boolean sameRole(Message first, Message second) {
+        return (first instanceof UserMessage && second instanceof UserMessage)
+                || (first instanceof AssistantMessage && second instanceof AssistantMessage);
+    }
+
+    private String text(Message message) {
+        if (message instanceof AssistantMessage assistant) {
+            return assistant.getText();
+        }
+        if (message instanceof UserMessage user) {
+            return user.getText();
+        }
+        return "";
+    }
+}

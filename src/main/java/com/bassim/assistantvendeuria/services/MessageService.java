@@ -53,7 +53,9 @@ public class MessageService {
             throw new BusinessException("Impossible d'ajouter un message a une conversation cloturee");
         }
 
-        if (dto.senderType() == SenderType.AI && conversation.getStatus() != ConversationStatus.AI_ACTIVE) {
+        // L'IA peut encore enregistrer son dernier message lorsqu'un transfert humain
+        // vient d'etre demande (WAITING_AGENT), mais plus du tout en prise en charge humaine.
+        if (dto.senderType() == SenderType.AI && conversation.getStatus() == ConversationStatus.HUMAN_ACTIVE) {
             throw new BusinessException("L'IA est desactivee pour cette conversation");
         }
 

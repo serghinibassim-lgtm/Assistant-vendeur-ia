@@ -17,3 +17,15 @@ app.jwt.expiration=3600000
 
 # Server
 server.port=8080
+
+# Spring AI + Gemini (cle API Google AI Studio)
+spring.ai.google.genai.api-key=${GEMINI_API_KEY:}
+spring.ai.google.genai.chat.model=${GEMINI_MODEL:gemini-4-hydrogen}
+spring.ai.google.genai.chat.temperature=0.4
+spring.ai.google.genai.chat.max-output-tokens=1024
+
+# Assistant IA
+app.ai.enabled=true
+app.ai.history-limit=20
+app.ai.max-search-results=8
+app.ai.pending-order-ttl-minutes=30

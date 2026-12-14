@@ -8,8 +8,12 @@ import com.bassim.assistantvendeuria.exception.ResourceNotFoundException;
 import com.bassim.assistantvendeuria.repositories.CategoryRepository;
 import com.bassim.assistantvendeuria.repositories.ProductRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 public class ProductService {
@@ -48,6 +52,33 @@ public class ProductService {
 
     public List<ProductResponseDTO> findByCategory(Long categoryId) {
         return productRepository.findByCategory_Id(categoryId).stream().map(this::toResponse).toList();
+    }
+
+    /**
+     * Recherche utilisee par l'assistant IA : produits actifs uniquement,
+     * filtres optionnels par texte, categorie et prix maximum.
+     */
+    public List<ProductResponseDTO> search(String query, Long categoryId, BigDecimal maxPrice) {
+        String text = StringUtils.hasText(query) ? query.trim().toLowerCase(Locale.ROOT) : "";
+        return productRepository.findAll().stream()
+                .filter(Product::isActive)
+                .filter(p -> categoryId == null || (p.getCategory() != null
+                        && categoryId.equals(p.getCategory().getId())))
+                .filter(p -> text.isEmpty()
+                        || contains(p.getName(), text)
+                        || contains(p.getDescription(), text)
+                        || contains(p.getSku(), text)
+                        || (p.getCategory() != null && contains(p.getCategory().getName(), text)))
+                .filter(p -> maxPrice == null || (p.getPrice() != null
+                        && p.getPrice().compareTo(maxPrice) <= 0))
+                .sorted(Comparator.comparing(Product::getPrice,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(this::toResponse)
+                .toList();
+    }
+
+    private boolean contains(String value, String text) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(text);
     }
 
     public ProductResponseDTO findById(Long id) {

@@ -1,5 +1,6 @@
 package com.bassim.assistantvendeuria.telegram;
 
+import com.bassim.assistantvendeuria.ai.AiService;
 import com.bassim.assistantvendeuria.dto.MessageRequestDTO;
 import com.bassim.assistantvendeuria.entities.Conversation;
 import com.bassim.assistantvendeuria.entities.Customer;
@@ -22,14 +23,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -54,6 +58,9 @@ class TelegramUpdateServiceTest {
     @Mock
     private TelegramBotClient botClient;
 
+    @Mock
+    private AiService aiService;
+
     private TelegramProperties properties;
     private TelegramUpdateService service;
 
@@ -70,13 +77,13 @@ class TelegramUpdateServiceTest {
                 messageService,
                 updateLogRepository,
                 botClient,
-                properties
+                properties,
+                aiService
         );
     }
 
     @Test
     void startCommandCreatesCustomerConversationAndSendsWelcome() {
-        when(updateLogRepository.existsByUpdateId(1L)).thenReturn(false);
         when(customerService.getOrCreateFromTelegram("555", "amira", "Amira Ben"))
                 .thenReturn(customer(7L, "555"));
         when(conversationService.getOrCreateOpenConversation(7L))
@@ -93,12 +100,11 @@ class TelegramUpdateServiceTest {
         assertThat(messages.getAllValues().get(0).content()).isEqualTo("/start");
         assertThat(messages.getAllValues().get(1).content()).isEqualTo("Bienvenue");
         verify(botClient).sendText("555", "Bienvenue");
-        verify(updateLogRepository).save(any(TelegramUpdateLog.class));
+        verify(updateLogRepository).saveAndFlush(any(TelegramUpdateLog.class));
     }
 
     @Test
     void commandWithBotSuffixIsRecognized() {
-        when(updateLogRepository.existsByUpdateId(2L)).thenReturn(false);
         when(customerService.getOrCreateFromTelegram("555", "amira", "Amira Ben"))
                 .thenReturn(customer(7L, "555"));
         when(conversationService.getOrCreateOpenConversation(7L))
@@ -112,17 +118,17 @@ class TelegramUpdateServiceTest {
 
     @Test
     void duplicateUpdateIsIgnored() {
-        when(updateLogRepository.existsByUpdateId(1L)).thenReturn(true);
+        doThrow(new DataIntegrityViolationException("duplicate"))
+                .when(updateLogRepository).saveAndFlush(any(TelegramUpdateLog.class));
 
         service.handle(textUpdate(1L, 555L, "/start"));
 
         verifyNoInteractions(customerService, conversationService, messageService, botClient);
-        verify(updateLogRepository, never()).save(any(TelegramUpdateLog.class));
+        verify(updateLogRepository).saveAndFlush(any(TelegramUpdateLog.class));
     }
 
     @Test
     void humanActiveConversationDoesNotSendAutomaticReply() {
-        when(updateLogRepository.existsByUpdateId(3L)).thenReturn(false);
         when(customerService.getOrCreateFromTelegram("555", "amira", "Amira Ben"))
                 .thenReturn(customer(7L, "555"));
         when(conversationService.getOrCreateOpenConversation(7L))
@@ -132,12 +138,11 @@ class TelegramUpdateServiceTest {
 
         verify(messageService).add(eq(9L), any(MessageRequestDTO.class), isNull());
         verify(botClient, never()).sendText(anyString(), anyString());
-        verify(updateLogRepository).save(any(TelegramUpdateLog.class));
+        verify(updateLogRepository).saveAndFlush(any(TelegramUpdateLog.class));
     }
 
     @Test
     void nonTextMessageIsStoredWithMediaTypeAndAnswered() {
-        when(updateLogRepository.existsByUpdateId(4L)).thenReturn(false);
         when(customerService.getOrCreateFromTelegram("555", "amira", "Amira Ben"))
                 .thenReturn(customer(7L, "555"));
         when(conversationService.getOrCreateOpenConversation(7L))
@@ -175,18 +180,16 @@ class TelegramUpdateServiceTest {
                 null,
                 new TelegramCallbackQuery("callback-1", from, null, "action")
         );
-        when(updateLogRepository.existsByUpdateId(5L)).thenReturn(false);
 
         service.handle(update);
 
         verify(botClient).answerCallbackQuery("callback-1", null);
-        verify(updateLogRepository).save(any(TelegramUpdateLog.class));
+        verify(updateLogRepository).saveAndFlush(any(TelegramUpdateLog.class));
         verifyNoInteractions(customerService, conversationService, messageService);
     }
 
     @Test
     void replyFailureDoesNotPropagateAndKeepsCustomerMessage() {
-        when(updateLogRepository.existsByUpdateId(6L)).thenReturn(false);
         when(customerService.getOrCreateFromTelegram("555", "amira", "Amira Ben"))
                 .thenReturn(customer(7L, "555"));
         when(conversationService.getOrCreateOpenConversation(7L))
@@ -199,7 +202,39 @@ class TelegramUpdateServiceTest {
 
         // Le message client est enregistre, la reponse IA ne l'est pas, l'update est journalise.
         verify(messageService, times(1)).add(eq(9L), any(MessageRequestDTO.class), isNull());
-        verify(updateLogRepository).save(any(TelegramUpdateLog.class));
+        verify(updateLogRepository).saveAndFlush(any(TelegramUpdateLog.class));
+    }
+
+    @Test
+    void aiReplyIsSentAndStoredWhenAvailable() {
+        when(customerService.getOrCreateFromTelegram("555", "amira", "Amira Ben"))
+                .thenReturn(customer(7L, "555"));
+        when(conversationService.getOrCreateOpenConversation(7L))
+                .thenReturn(conversation(9L, ConversationStatus.AI_ACTIVE));
+        when(botClient.isConfigured()).thenReturn(true);
+        when(aiService.reply(9L, 7L)).thenReturn(Optional.of("Voici nos iPhone disponibles."));
+
+        service.handle(textUpdate(7L, 555L, "Je cherche un iPhone"));
+
+        ArgumentCaptor<MessageRequestDTO> messages = ArgumentCaptor.forClass(MessageRequestDTO.class);
+        verify(messageService, times(2)).add(eq(9L), messages.capture(), isNull());
+        assertThat(messages.getAllValues().get(1).senderType()).isEqualTo(SenderType.AI);
+        assertThat(messages.getAllValues().get(1).content()).isEqualTo("Voici nos iPhone disponibles.");
+        verify(botClient).sendText("555", "Voici nos iPhone disponibles.");
+    }
+
+    @Test
+    void aiFailureFallsBackToDefaultReply() {
+        when(customerService.getOrCreateFromTelegram("555", "amira", "Amira Ben"))
+                .thenReturn(customer(7L, "555"));
+        when(conversationService.getOrCreateOpenConversation(7L))
+                .thenReturn(conversation(9L, ConversationStatus.AI_ACTIVE));
+        when(botClient.isConfigured()).thenReturn(true);
+        when(aiService.reply(9L, 7L)).thenReturn(Optional.empty());
+
+        service.handle(textUpdate(8L, 555L, "Bonjour"));
+
+        verify(botClient).sendText("555", "Merci");
     }
 
     private TelegramUpdate textUpdate(Long updateId, Long chatId, String text) {
