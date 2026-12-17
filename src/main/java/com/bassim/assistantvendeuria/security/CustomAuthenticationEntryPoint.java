@@ -31,9 +31,9 @@ public class CustomAuthenticationEntryPoint implements AuthenticationEntryPoint 
 
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.UNAUTHORIZED,
-                "You must be Authenticated to access this resource "
+                "Authentification requise : jeton absent, expire ou invalide."
         );
-        problem.setTitle("Unauthorized");
+        problem.setTitle("Non autorise");
         problem.setInstance(URI.create(request.getRequestURI()));
 
         response.setStatus(HttpStatus.UNAUTHORIZED.value());

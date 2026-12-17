@@ -52,20 +52,22 @@ public class UserServices {
                 .build();
         user.getRoles().add(defaultRole);
 
-        User saved = userRepository.save(user);
-
-        return new UserResponseDTO(
-                saved.getId(),
-                saved.getFirstname(),
-                saved.getLastname(),
-                saved.getEmail(),
-                saved.getRoles().stream().map(r -> r.getRole().name()).collect(Collectors.toSet())
-        );
+        return toResponse(userRepository.save(user));
     }
 
     public UserResponseDTO getUserById(String id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Utilisateur introuvable : " + id));
+        return toResponse(user);
+    }
+
+    public UserResponseDTO getUserByEmail(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("Utilisateur introuvable : " + email));
+        return toResponse(user);
+    }
+
+    private UserResponseDTO toResponse(User user) {
         return new UserResponseDTO(
                 user.getId(),
                 user.getFirstname(),

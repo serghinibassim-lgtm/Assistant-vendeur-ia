@@ -1,6 +1,10 @@
 package com.bassim.assistantvendeuria.config;
 
+import com.bassim.assistantvendeuria.dto.AssistantSettingsDTO;
+import com.bassim.assistantvendeuria.dto.UserResponseDTO;
 import com.bassim.assistantvendeuria.security.CustomAuthenticationEntryPoint;
+import com.bassim.assistantvendeuria.services.AssistantSettingsService;
+import com.bassim.assistantvendeuria.services.AuthService;
 import com.bassim.assistantvendeuria.services.ConversationService;
 import com.bassim.assistantvendeuria.services.CustomUserDetailsService;
 import com.bassim.assistantvendeuria.services.MessageService;
@@ -11,6 +15,8 @@ import com.bassim.assistantvendeuria.telegram.TelegramProperties;
 import com.bassim.assistantvendeuria.telegram.TelegramUpdateService;
 import com.bassim.assistantvendeuria.telegram.TelegramWebhookController;
 import com.bassim.assistantvendeuria.telegram.dto.TelegramUpdate;
+import com.bassim.assistantvendeuria.web.AssistantSettingsController;
+import com.bassim.assistantvendeuria.web.AuthController;
 import com.bassim.assistantvendeuria.web.ConversationController;
 import com.bassim.assistantvendeuria.web.ProductController;
 import com.bassim.assistantvendeuria.web.UsersController;
@@ -37,16 +43,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = {ProductController.class, UsersController.class, ConversationController.class,
-        TelegramWebhookController.class})
+        TelegramWebhookController.class, AssistantSettingsController.class, AuthController.class})
 @Import({SecurityConfig.class, JwtConfig.class, CustomAuthenticationEntryPoint.class, TelegramProperties.class})
 @TestPropertySource(properties = {
         "app.jwt.secret=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+        "app.jwt.expiration=3600000",
         "telegram.webhook.secret=test-secret"
 })
 class SecurityAuthorizationTest {
@@ -71,6 +80,12 @@ class SecurityAuthorizationTest {
 
     @MockitoBean
     private TelegramUpdateService telegramUpdateService;
+
+    @MockitoBean
+    private AssistantSettingsService assistantSettingsService;
+
+    @MockitoBean
+    private AuthService authService;
 
     @MockitoBean
     private CustomUserDetailsService customUserDetailsService;
@@ -172,6 +187,56 @@ class SecurityAuthorizationTest {
     @Test
     void conversationMessagesWithSellerRoleReturns200() throws Exception {
         mockMvc.perform(get("/conversations/1/messages")
+                        .header("Authorization", "Bearer " + token("ROLE_SELLER")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void assistantSettingsGetWithSellerRoleReturns200() throws Exception {
+        mockMvc.perform(get("/settings/assistant")
+                        .header("Authorization", "Bearer " + token("ROLE_SELLER")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void assistantSettingsPutWithSellerRoleReturns403() throws Exception {
+        mockMvc.perform(put("/settings/assistant")
+                        .with(csrf())
+                        .header("Authorization", "Bearer " + token("ROLE_SELLER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"enabled":true,"systemPrompt":"Prompt","fallbackMessage":"Fallback","historyLimit":20,"maxSearchResults":8,"pendingOrderTtlMinutes":30}
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void assistantSettingsPutWithAdminRoleReturns200() throws Exception {
+        when(assistantSettingsService.update(any())).thenReturn(new AssistantSettingsDTO(
+                true, "Prompt", "Fallback", 20, 8, 30));
+
+        mockMvc.perform(put("/settings/assistant")
+                        .with(csrf())
+                        .header("Authorization", "Bearer " + token("ROLE_ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"enabled":true,"systemPrompt":"Prompt","fallbackMessage":"Fallback","historyLimit":20,"maxSearchResults":8,"pendingOrderTtlMinutes":30}
+                                """))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void authMeWithoutTokenReturns401() throws Exception {
+        mockMvc.perform(get("/api/auth/me"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void authMeWithTokenReturns200() throws Exception {
+        when(userServices.getUserByEmail("test@assistant-vendeur.com")).thenReturn(new UserResponseDTO(
+                "user-1", "Test", "User", "test@assistant-vendeur.com", java.util.Set.of("ROLE_SELLER")));
+
+        mockMvc.perform(get("/api/auth/me")
                         .header("Authorization", "Bearer " + token("ROLE_SELLER")))
                 .andExpect(status().isOk());
     }

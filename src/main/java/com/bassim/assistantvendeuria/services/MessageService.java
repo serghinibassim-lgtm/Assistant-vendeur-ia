@@ -3,6 +3,7 @@ package com.bassim.assistantvendeuria.services;
 import com.bassim.assistantvendeuria.dto.MessageRequestDTO;
 import com.bassim.assistantvendeuria.dto.MessageResponseDTO;
 import com.bassim.assistantvendeuria.entities.Conversation;
+import com.bassim.assistantvendeuria.entities.Customer;
 import com.bassim.assistantvendeuria.entities.Message;
 import com.bassim.assistantvendeuria.entities.User;
 import com.bassim.assistantvendeuria.enums.ConversationStatus;
@@ -14,8 +15,10 @@ import com.bassim.assistantvendeuria.exception.ResourceNotFoundException;
 import com.bassim.assistantvendeuria.repositories.ConversationRepository;
 import com.bassim.assistantvendeuria.repositories.MessageRepository;
 import com.bassim.assistantvendeuria.repositories.UserRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -26,13 +29,16 @@ public class MessageService {
     private final MessageRepository messageRepository;
     private final ConversationRepository conversationRepository;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public MessageService(MessageRepository messageRepository,
                           ConversationRepository conversationRepository,
-                          UserRepository userRepository) {
+                          UserRepository userRepository,
+                          ApplicationEventPublisher eventPublisher) {
         this.messageRepository = messageRepository;
         this.conversationRepository = conversationRepository;
         this.userRepository = userRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -81,6 +87,15 @@ public class MessageService {
         }
         conversation.setUpdatedAt(LocalDateTime.now());
         conversationRepository.save(conversation);
+
+        if (dto.senderType() == SenderType.HUMAN) {
+            Customer customer = conversation.getCustomer();
+            String chatId = customer != null ? customer.getTelegramChatId() : null;
+            if (StringUtils.hasText(chatId)) {
+                eventPublisher.publishEvent(new HumanMessageCreatedEvent(
+                        conversationId, chatId, dto.content()));
+            }
+        }
 
         return toResponse(saved);
     }

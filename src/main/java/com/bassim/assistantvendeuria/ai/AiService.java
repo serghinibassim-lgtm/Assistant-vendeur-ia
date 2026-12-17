@@ -1,6 +1,7 @@
 package com.bassim.assistantvendeuria.ai;
 
 import com.bassim.assistantvendeuria.dto.MessageResponseDTO;
+import com.bassim.assistantvendeuria.services.AssistantSettingsService;
 import com.bassim.assistantvendeuria.services.CategoryService;
 import com.bassim.assistantvendeuria.services.ConversationService;
 import com.bassim.assistantvendeuria.services.MessageService;
@@ -42,7 +43,7 @@ public class AiService {
     private final OrderService orderService;
     private final ConversationService conversationService;
     private final PendingOrderService pendingOrderService;
-    private final AiProperties properties;
+    private final AssistantSettingsService settingsService;
 
     private volatile ChatClient chatClient;
     private volatile boolean chatClientResolved;
@@ -55,7 +56,7 @@ public class AiService {
                      OrderService orderService,
                      ConversationService conversationService,
                      PendingOrderService pendingOrderService,
-                     AiProperties properties) {
+                     AssistantSettingsService settingsService) {
         this.chatClientBuilderProvider = chatClientBuilderProvider;
         this.messageService = messageService;
         this.productService = productService;
@@ -64,11 +65,11 @@ public class AiService {
         this.orderService = orderService;
         this.conversationService = conversationService;
         this.pendingOrderService = pendingOrderService;
-        this.properties = properties;
+        this.settingsService = settingsService;
     }
 
     public boolean isEnabled() {
-        return properties.isEnabled() && resolveChatClient() != null;
+        return settingsService.current().enabled() && resolveChatClient() != null;
     }
 
     /**
@@ -76,7 +77,8 @@ public class AiService {
      * Le message client doit avoir ete enregistre avant l'appel.
      */
     public Optional<String> reply(Long conversationId, Long customerId) {
-        if (!properties.isEnabled()) {
+        AssistantSettingsService.RuntimeSettings settings = settingsService.current();
+        if (!settings.enabled()) {
             log.debug("Assistant IA desactive par configuration");
             return Optional.empty();
         }
@@ -87,7 +89,7 @@ public class AiService {
             return Optional.empty();
         }
 
-        List<Message> messages = buildMessages(conversationId);
+        List<Message> messages = buildMessages(conversationId, settings);
         if (messages.size() <= 1) {
             log.debug("Pas de message client a traiter pour la conversation {}", conversationId);
             return Optional.empty();
@@ -104,7 +106,7 @@ public class AiService {
                     conversationService,
                     messageService,
                     pendingOrderService,
-                    properties
+                    settings
             );
 
             String answer = chatClient.prompt()
@@ -140,12 +142,12 @@ public class AiService {
         return chatClient;
     }
 
-    List<Message> buildMessages(Long conversationId) {
+    List<Message> buildMessages(Long conversationId, AssistantSettingsService.RuntimeSettings settings) {
         List<Message> messages = new ArrayList<>();
-        messages.add(new SystemMessage(properties.getSystemPrompt()));
+        messages.add(new SystemMessage(settings.systemPrompt()));
 
         List<MessageResponseDTO> history = messageService.findByConversationId(conversationId);
-        int limit = Math.max(1, properties.getHistoryLimit());
+        int limit = Math.max(1, settings.historyLimit());
         int from = Math.max(0, history.size() - limit);
         for (MessageResponseDTO message : history.subList(from, history.size())) {
             if (!StringUtils.hasText(message.content())) {

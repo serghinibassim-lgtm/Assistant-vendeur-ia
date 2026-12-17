@@ -11,6 +11,7 @@ import com.bassim.assistantvendeuria.enums.OrderStatus;
 import com.bassim.assistantvendeuria.enums.SenderType;
 import com.bassim.assistantvendeuria.exception.BusinessException;
 import com.bassim.assistantvendeuria.exception.ResourceNotFoundException;
+import com.bassim.assistantvendeuria.services.AssistantSettingsService;
 import com.bassim.assistantvendeuria.services.CategoryService;
 import com.bassim.assistantvendeuria.services.ConversationService;
 import com.bassim.assistantvendeuria.services.MessageService;
@@ -53,7 +54,7 @@ public class SalesTools {
     private final ConversationService conversationService;
     private final MessageService messageService;
     private final PendingOrderService pendingOrderService;
-    private final AiProperties properties;
+    private final AssistantSettingsService.RuntimeSettings settings;
 
     public SalesTools(Long conversationId,
                       Long customerId,
@@ -64,7 +65,7 @@ public class SalesTools {
                       ConversationService conversationService,
                       MessageService messageService,
                       PendingOrderService pendingOrderService,
-                      AiProperties properties) {
+                      AssistantSettingsService.RuntimeSettings settings) {
         this.conversationId = conversationId;
         this.customerId = customerId;
         this.productService = productService;
@@ -74,7 +75,7 @@ public class SalesTools {
         this.conversationService = conversationService;
         this.messageService = messageService;
         this.pendingOrderService = pendingOrderService;
-        this.properties = properties;
+        this.settings = settings;
     }
 
     @Tool(name = "list_categories", description = "Liste les categories de produits disponibles dans la boutique.")
@@ -100,7 +101,7 @@ public class SalesTools {
         }
         BigDecimal max = maxPrice != null ? BigDecimal.valueOf(maxPrice) : null;
         return productService.search(query, categoryId, max).stream()
-                .limit(properties.getMaxSearchResults())
+                .limit(settings.maxSearchResults())
                 .map(p -> new ProductSummary(p.id(), p.name(), p.price(), p.categoryName(),
                         stockQuantity(p.id())))
                 .toList();

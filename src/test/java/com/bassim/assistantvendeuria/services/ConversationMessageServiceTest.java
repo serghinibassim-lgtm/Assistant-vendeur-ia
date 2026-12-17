@@ -24,6 +24,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -50,6 +51,9 @@ class ConversationMessageServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private ConversationService conversationService;
@@ -260,6 +264,34 @@ class ConversationMessageServiceTest {
         assertThat(response.sentByName()).isEqualTo("Leila Haddad");
         assertThat(conversation.getStatus()).isEqualTo(ConversationStatus.HUMAN_ACTIVE);
         assertThat(conversation.getAssignedAgent()).isSameAs(seller);
+    }
+
+    @Test
+    void addHumanMessagePublishesTelegramDeliveryEvent() {
+        Customer customer = customer(1L, "Ahmed");
+        customer.setTelegramChatId("555");
+        Conversation conversation = conversation(10L, customer, ConversationStatus.AI_ACTIVE);
+        User seller = agent("seller-1", "Leila", "Haddad", RoleName.SELLER);
+        seller.setEmail("seller@example.com");
+        when(conversationRepository.findById(10L)).thenReturn(Optional.of(conversation));
+        when(userRepository.findByEmail("seller@example.com")).thenReturn(Optional.of(seller));
+        when(messageRepository.save(any(Message.class))).thenAnswer(invocation -> {
+            Message message = invocation.getArgument(0);
+            message.setId(102L);
+            return message;
+        });
+        when(conversationRepository.save(any(Conversation.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        messageService.add(10L,
+                new MessageRequestDTO(SenderType.HUMAN, MessageType.TEXT, "Je prends le relais", null),
+                "seller@example.com");
+
+        org.mockito.ArgumentCaptor<HumanMessageCreatedEvent> captor =
+                org.mockito.ArgumentCaptor.forClass(HumanMessageCreatedEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().conversationId()).isEqualTo(10L);
+        assertThat(captor.getValue().chatId()).isEqualTo("555");
+        assertThat(captor.getValue().content()).isEqualTo("Je prends le relais");
     }
 
     @Test

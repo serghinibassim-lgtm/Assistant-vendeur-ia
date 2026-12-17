@@ -1,5 +1,6 @@
 package com.bassim.assistantvendeuria.ai;
 
+import com.bassim.assistantvendeuria.services.AssistantSettingsService;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -21,12 +22,12 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class PendingOrderService {
 
-    private final AiProperties properties;
+    private final AssistantSettingsService settingsService;
     private final Map<Long, PendingOrder> pendingByConversation = new ConcurrentHashMap<>();
     private final SecureRandom random = new SecureRandom();
 
-    public PendingOrderService(AiProperties properties) {
-        this.properties = properties;
+    public PendingOrderService(AssistantSettingsService settingsService) {
+        this.settingsService = settingsService;
     }
 
     public PendingOrder create(Long conversationId, Long customerId,
@@ -38,7 +39,7 @@ public class PendingOrderService {
                 customerId,
                 List.copyOf(lines),
                 total,
-                LocalDateTime.now().plusMinutes(properties.getPendingOrderTtlMinutes())
+                LocalDateTime.now().plusMinutes(settingsService.current().pendingOrderTtlMinutes())
         );
         pendingByConversation.put(conversationId, order);
         return order;

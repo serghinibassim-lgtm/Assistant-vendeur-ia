@@ -9,6 +9,7 @@ import com.bassim.assistantvendeuria.enums.ConversationStatus;
 import com.bassim.assistantvendeuria.enums.MessageType;
 import com.bassim.assistantvendeuria.enums.SenderType;
 import com.bassim.assistantvendeuria.repositories.TelegramUpdateLogRepository;
+import com.bassim.assistantvendeuria.services.AssistantSettingsService;
 import com.bassim.assistantvendeuria.services.ConversationService;
 import com.bassim.assistantvendeuria.services.CustomerService;
 import com.bassim.assistantvendeuria.services.MessageService;
@@ -61,6 +62,9 @@ class TelegramUpdateServiceTest {
     @Mock
     private AiService aiService;
 
+    @Mock
+    private AssistantSettingsService settingsService;
+
     private TelegramProperties properties;
     private TelegramUpdateService service;
 
@@ -78,7 +82,8 @@ class TelegramUpdateServiceTest {
                 updateLogRepository,
                 botClient,
                 properties,
-                aiService
+                aiService,
+                settingsService
         );
     }
 
@@ -235,6 +240,23 @@ class TelegramUpdateServiceTest {
         service.handle(textUpdate(8L, 555L, "Bonjour"));
 
         verify(botClient).sendText("555", "Merci");
+    }
+
+    @Test
+    void aiFailureUsesConfiguredFallbackWhenAiEnabled() {
+        when(customerService.getOrCreateFromTelegram("555", "amira", "Amira Ben"))
+                .thenReturn(customer(7L, "555"));
+        when(conversationService.getOrCreateOpenConversation(7L))
+                .thenReturn(conversation(9L, ConversationStatus.AI_ACTIVE));
+        when(botClient.isConfigured()).thenReturn(true);
+        when(aiService.isEnabled()).thenReturn(true);
+        when(aiService.reply(9L, 7L)).thenReturn(Optional.empty());
+        when(settingsService.current()).thenReturn(
+                new AssistantSettingsService.RuntimeSettings(true, "prompt", "Fallback configure", 20, 8, 30));
+
+        service.handle(textUpdate(9L, 555L, "Bonjour"));
+
+        verify(botClient).sendText("555", "Fallback configure");
     }
 
     private TelegramUpdate textUpdate(Long updateId, Long chatId, String text) {

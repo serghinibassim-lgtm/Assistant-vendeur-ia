@@ -54,6 +54,9 @@ public class SecurityConfig {
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // Profil courant (avant la regle publique /api/auth/**)
+                        .requestMatchers("/api/auth/me").authenticated()
+
                         // Public
                         .requestMatchers("/", "/error", "/api/auth/**").permitAll()
                         .requestMatchers("/api/telegram/webhook").permitAll()
@@ -83,6 +86,10 @@ public class SecurityConfig {
 
                         // Conversations : consultation et prise en charge par ADMIN/SELLER
                         .requestMatchers("/conversations", "/conversations/**").hasAnyRole("ADMIN", "SELLER")
+
+                        // Parametres assistant : lecture ADMIN/SELLER, modification ADMIN
+                        .requestMatchers(HttpMethod.GET, "/settings/assistant").hasAnyRole("ADMIN", "SELLER")
+                        .requestMatchers(HttpMethod.PUT, "/settings/assistant").hasRole("ADMIN")
 
                         // Endpoints de test protégés
                         .requestMatchers("/api/protected/admin").hasRole("ADMIN")

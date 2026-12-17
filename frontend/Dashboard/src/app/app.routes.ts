@@ -9,6 +9,8 @@ import { CategoriesComponent } from './features/categories/categories.component'
 import { StockComponent } from './features/stock/stock.component';
 import { CustomersComponent } from './features/customers/customers.component';
 import { OrdersComponent } from './features/orders/orders.component';
+import { InboxComponent } from './features/inbox/inbox.component';
+import { SettingsComponent } from './features/settings/settings.component';
 
 export const routes: Routes = [
   { path: 'login', component: LoginComponent },
@@ -24,6 +26,8 @@ export const routes: Routes = [
       { path: 'stock', component: StockComponent },
       { path: 'customers', component: CustomersComponent },
       { path: 'orders', component: OrdersComponent },
+      { path: 'inbox', component: InboxComponent },
+      { path: 'settings', component: SettingsComponent },
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' }
     ]
   },

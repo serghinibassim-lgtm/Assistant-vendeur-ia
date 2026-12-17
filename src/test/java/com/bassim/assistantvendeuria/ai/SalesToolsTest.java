@@ -9,6 +9,7 @@ import com.bassim.assistantvendeuria.enums.ConversationStatus;
 import com.bassim.assistantvendeuria.enums.MessageType;
 import com.bassim.assistantvendeuria.enums.OrderStatus;
 import com.bassim.assistantvendeuria.enums.SenderType;
+import com.bassim.assistantvendeuria.services.AssistantSettingsService;
 import com.bassim.assistantvendeuria.services.CategoryService;
 import com.bassim.assistantvendeuria.services.ConversationService;
 import com.bassim.assistantvendeuria.services.MessageService;
@@ -30,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -58,15 +60,20 @@ class SalesToolsTest {
     @Mock
     private MessageService messageService;
 
+    @Mock
+    private AssistantSettingsService settingsService;
+
     private PendingOrderService pendingOrderService;
     private SalesTools tools;
 
     @BeforeEach
     void setUp() {
-        AiProperties properties = new AiProperties();
-        pendingOrderService = new PendingOrderService(properties);
+        AssistantSettingsService.RuntimeSettings settings =
+                new AssistantSettingsService.RuntimeSettings(true, "prompt", "fallback", 20, 8, 30);
+        lenient().when(settingsService.current()).thenReturn(settings);
+        pendingOrderService = new PendingOrderService(settingsService);
         tools = new SalesTools(CONVERSATION_ID, CUSTOMER_ID, productService, stockService, categoryService,
-                orderService, conversationService, messageService, pendingOrderService, properties);
+                orderService, conversationService, messageService, pendingOrderService, settings);
     }
 
     @Test

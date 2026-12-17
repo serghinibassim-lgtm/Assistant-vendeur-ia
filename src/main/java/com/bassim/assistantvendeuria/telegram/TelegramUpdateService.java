@@ -9,6 +9,7 @@ import com.bassim.assistantvendeuria.enums.ConversationStatus;
 import com.bassim.assistantvendeuria.enums.MessageType;
 import com.bassim.assistantvendeuria.enums.SenderType;
 import com.bassim.assistantvendeuria.repositories.TelegramUpdateLogRepository;
+import com.bassim.assistantvendeuria.services.AssistantSettingsService;
 import com.bassim.assistantvendeuria.services.ConversationService;
 import com.bassim.assistantvendeuria.services.CustomerService;
 import com.bassim.assistantvendeuria.services.MessageService;
@@ -41,6 +42,7 @@ public class TelegramUpdateService {
     private final TelegramBotClient botClient;
     private final TelegramProperties properties;
     private final AiService aiService;
+    private final AssistantSettingsService settingsService;
 
     public TelegramUpdateService(CustomerService customerService,
                                  ConversationService conversationService,
@@ -48,7 +50,8 @@ public class TelegramUpdateService {
                                  TelegramUpdateLogRepository updateLogRepository,
                                  TelegramBotClient botClient,
                                  TelegramProperties properties,
-                                 AiService aiService) {
+                                 AiService aiService,
+                                 AssistantSettingsService settingsService) {
         this.customerService = customerService;
         this.conversationService = conversationService;
         this.messageService = messageService;
@@ -56,6 +59,7 @@ public class TelegramUpdateService {
         this.botClient = botClient;
         this.properties = properties;
         this.aiService = aiService;
+        this.settingsService = settingsService;
     }
 
     public void handle(TelegramUpdate update) {
@@ -125,9 +129,13 @@ public class TelegramUpdateService {
             reply = aiService.reply(conversation.getId(), customer.getId()).orElse(null);
         }
         if (!StringUtils.hasText(reply)) {
-            reply = messageType == MessageType.TEXT
-                    ? properties.getBot().getDefaultReply()
-                    : properties.getBot().getUnsupportedMessage();
+            if (messageType != MessageType.TEXT) {
+                reply = properties.getBot().getUnsupportedMessage();
+            } else if (aiService.isEnabled()) {
+                reply = settingsService.current().fallbackMessage();
+            } else {
+                reply = properties.getBot().getDefaultReply();
+            }
         }
         sendAutomaticReply(conversation, customer, reply);
     }

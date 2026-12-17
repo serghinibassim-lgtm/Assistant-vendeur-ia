@@ -4,6 +4,9 @@
     <p *ngIf="registered" class="text-green-600 text-sm text-center">
       Compte cree avec succes. Vous pouvez maintenant vous connecter.
     </p>
+    <p *ngIf="sessionExpired" class="bg-amber-50 text-amber-800 border border-amber-200 p-2 rounded text-sm text-center">
+      Votre session a expire. Merci de vous reconnecter.
+    </p>
     <input [(ngModel)]="email" name="email" type="email" placeholder="Email" required
            class="w-full border p-2 rounded" />
     <input [(ngModel)]="password" name="password" type="password" placeholder="Mot de passe" required

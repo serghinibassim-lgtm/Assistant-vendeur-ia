@@ -16,6 +16,7 @@ export class LoginComponent {
   error = '';
   loading = false;
   registered = false;
+  sessionExpired = false;
 
   constructor(
     private auth: AuthService,
@@ -23,6 +24,7 @@ export class LoginComponent {
     private route: ActivatedRoute
   ) {
     this.registered = this.route.snapshot.queryParamMap.get('registered') === '1';
+    this.sessionExpired = this.route.snapshot.queryParamMap.get('expired') === '1';
   }
 
   submit(): void {
