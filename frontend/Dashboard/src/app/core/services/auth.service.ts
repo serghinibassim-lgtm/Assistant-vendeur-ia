@@ -1,18 +1,22 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { BehaviorSubject, Observable, tap } from 'rxjs';
+import { Observable, tap, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { LoginRequest, LoginResponse, RegisterRequest, User } from '../models/auth.model';
+
+const LOGIN_TIMEOUT_MS = 15000;
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly tokenKey = 'access_token';
-  private authState = new BehaviorSubject<boolean>(this.hasToken());
-  isAuthenticated$ = this.authState.asObservable();
 
+  private readonly tokenState = signal<string | null>(this.readValidToken());
   private readonly currentUserState = signal<User | null>(null);
+
+  readonly token = this.tokenState.asReadonly();
   readonly currentUser = this.currentUserState.asReadonly();
+  readonly isAuthenticated = computed(() => this.tokenState() !== null);
 
   constructor(private http: HttpClient, private router: Router) {}
 
@@ -20,9 +24,10 @@ export class AuthService {
     return this.http
       .post<LoginResponse>(`${environment.apiUrl}/api/auth/login`, payload)
       .pipe(
+        timeout(LOGIN_TIMEOUT_MS),
         tap((res) => {
           localStorage.setItem(this.tokenKey, res.token);
-          this.authState.next(true);
+          this.tokenState.set(res.token);
         })
       );
   }
@@ -48,23 +53,24 @@ export class AuthService {
   clearSession(): void {
     localStorage.removeItem(this.tokenKey);
     this.currentUserState.set(null);
-    this.authState.next(false);
+    this.tokenState.set(null);
   }
 
   getToken(): string | null {
-    return localStorage.getItem(this.tokenKey);
+    return this.tokenState();
   }
 
   hasToken(): boolean {
-    const token = this.getToken();
-    if (!token) {
-      return false;
-    }
-    if (this.isTokenExpired(token)) {
+    return this.tokenState() !== null;
+  }
+
+  private readValidToken(): string | null {
+    const token = localStorage.getItem(this.tokenKey);
+    if (!token || this.isTokenExpired(token)) {
       localStorage.removeItem(this.tokenKey);
-      return false;
+      return null;
     }
-    return true;
+    return token;
   }
 
   /**

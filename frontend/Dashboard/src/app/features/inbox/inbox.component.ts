@@ -3,17 +3,19 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/services/auth.service';
 import { ConversationService } from '../../core/services/conversation.service';
+import { NotificationService } from '../../core/services/notification.service';
 import { User } from '../../core/models/auth.model';
 import {
   ChatMessage,
   Conversation,
   ConversationStatus
 } from '../../core/models/conversation.model';
+import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog.component';
 
 @Component({
   selector: 'app-inbox',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ConfirmDialogComponent],
   templateUrl: './inbox.component.html'
 })
 export class InboxComponent implements OnInit, OnDestroy {
@@ -28,8 +30,8 @@ export class InboxComponent implements OnInit, OnDestroy {
   readonly draft = signal('');
   readonly loading = signal(false);
   readonly sending = signal(false);
-  readonly error = signal('');
   readonly currentUser = signal<User | null>(null);
+  readonly confirmClose = signal(false);
 
   readonly statuses: ConversationStatus[] = ['AI_ACTIVE', 'WAITING_AGENT', 'HUMAN_ACTIVE', 'CLOSED'];
 
@@ -52,7 +54,8 @@ export class InboxComponent implements OnInit, OnDestroy {
 
   constructor(
     private conversationService: ConversationService,
-    private auth: AuthService
+    private auth: AuthService,
+    private notifications: NotificationService
   ) {}
 
   ngOnInit(): void {
@@ -91,7 +94,7 @@ export class InboxComponent implements OnInit, OnDestroy {
         this.loading.set(false);
       },
       error: (err) => {
-        this.error.set(this.errorMessage(err));
+        this.notifications.error(this.errorMessage(err));
         this.loading.set(false);
       }
     });
@@ -107,7 +110,6 @@ export class InboxComponent implements OnInit, OnDestroy {
   select(conversation: Conversation): void {
     this.selected.set(conversation);
     this.messages.set([]);
-    this.error.set('');
     this.loadMessages(conversation.id, false);
   }
 
@@ -119,7 +121,6 @@ export class InboxComponent implements OnInit, OnDestroy {
     }
 
     this.sending.set(true);
-    this.error.set('');
     this.conversationService.sendHumanMessage(conversation.id, content).subscribe({
       next: () => {
         this.draft.set('');
@@ -127,7 +128,7 @@ export class InboxComponent implements OnInit, OnDestroy {
         this.loadConversations();
       },
       error: (err) => {
-        this.error.set(this.errorMessage(err));
+        this.notifications.error(this.errorMessage(err));
         this.sending.set(false);
       },
       complete: () => this.sending.set(false)
@@ -145,12 +146,12 @@ export class InboxComponent implements OnInit, OnDestroy {
     const conversation = this.selected();
     const user = this.currentUser();
     if (!conversation || !user) {
-      this.error.set('Utilisateur courant indisponible.');
+      this.notifications.error('Utilisateur courant indisponible.');
       return;
     }
     this.conversationService.assignAgent(conversation.id, user.id).subscribe({
       next: (updated) => this.applyConversation(updated),
-      error: (err) => this.error.set(this.errorMessage(err))
+      error: (err) => this.notifications.error(this.errorMessage(err))
     });
   }
 
@@ -159,9 +160,16 @@ export class InboxComponent implements OnInit, OnDestroy {
   }
 
   closeConversation(): void {
-    if (confirm('Cloturer cette conversation ?')) {
-      this.updateStatus('CLOSED');
-    }
+    this.confirmClose.set(true);
+  }
+
+  dismissClose(): void {
+    this.confirmClose.set(false);
+  }
+
+  confirmCloseConversation(): void {
+    this.confirmClose.set(false);
+    this.updateStatus('CLOSED');
   }
 
   senderLabel(message: ChatMessage): string {
@@ -180,13 +188,13 @@ export class InboxComponent implements OnInit, OnDestroy {
   bubbleClass(message: ChatMessage): string {
     switch (message.senderType) {
       case 'CUSTOMER':
-        return 'bg-gray-100 text-gray-900';
+        return 'border border-slate-200 bg-white text-slate-800';
       case 'AI':
-        return 'bg-blue-50 text-blue-900';
+        return 'border border-indigo-100 bg-indigo-50 text-indigo-900';
       case 'HUMAN':
-        return 'bg-blue-600 text-white';
+        return 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20';
       default:
-        return 'bg-amber-50 text-amber-900';
+        return 'border border-amber-200 bg-amber-50 text-amber-800';
     }
   }
 
@@ -206,13 +214,13 @@ export class InboxComponent implements OnInit, OnDestroy {
   statusClass(status: ConversationStatus): string {
     switch (status) {
       case 'AI_ACTIVE':
-        return 'bg-green-100 text-green-700';
+        return 'bg-emerald-50 text-emerald-700';
       case 'WAITING_AGENT':
-        return 'bg-amber-100 text-amber-700';
+        return 'bg-amber-50 text-amber-700';
       case 'HUMAN_ACTIVE':
-        return 'bg-blue-100 text-blue-700';
+        return 'bg-indigo-50 text-indigo-700';
       case 'CLOSED':
-        return 'bg-gray-200 text-gray-600';
+        return 'bg-slate-100 text-slate-500';
     }
   }
 
@@ -223,7 +231,7 @@ export class InboxComponent implements OnInit, OnDestroy {
     }
     this.conversationService.updateStatus(conversation.id, status).subscribe({
       next: (updated) => this.applyConversation(updated),
-      error: (err) => this.error.set(this.errorMessage(err))
+      error: (err) => this.notifications.error(this.errorMessage(err))
     });
   }
 
@@ -242,7 +250,7 @@ export class InboxComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         if (!silent) {
-          this.error.set(this.errorMessage(err));
+          this.notifications.error(this.errorMessage(err));
         }
       }
     });

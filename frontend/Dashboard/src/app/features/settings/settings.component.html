@@ -1,105 +1,87 @@
-<div class="p-6 max-w-4xl">
-  <h1 class="text-2xl font-bold mb-1">Parametres assistant</h1>
-  <p class="text-sm text-gray-500 mb-6">
-    Comportement de l'assistant IA. Les valeurs par defaut viennent de la configuration
-    <code class="bg-gray-100 px-1 rounded">app.ai.*</code> tant qu'aucune modification n'est enregistree.
-  </p>
-
-  <div *ngIf="error()" class="mb-4 bg-red-50 text-red-700 border border-red-200 px-3 py-2 rounded text-sm">
-    {{ error() }}
-  </div>
-  <div *ngIf="success()" class="mb-4 bg-green-50 text-green-700 border border-green-200 px-3 py-2 rounded text-sm">
-    {{ success() }}
-  </div>
-  <div *ngIf="!isAdmin()" class="mb-4 bg-amber-50 text-amber-800 border border-amber-200 px-3 py-2 rounded text-sm">
-    Seuls les administrateurs peuvent modifier les parametres. Lecture seule.
+<div class="page max-w-4xl">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Paramètres assistant</h1>
+      <p class="page-subtitle">
+        Comportement de l'assistant IA. Les valeurs par défaut proviennent de la configuration
+        <code class="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">app.ai.*</code>
+        tant qu'aucune modification n'est enregistrée.
+      </p>
+    </div>
   </div>
 
-  <div *ngIf="settings() as form; else loading" class="bg-white rounded shadow p-5 space-y-5">
-    <label class="flex items-center gap-3">
-      <input
-        type="checkbox"
-        [ngModel]="form.enabled"
-        (ngModelChange)="update('enabled', $event)"
-        [disabled]="!isAdmin()"
-        class="h-4 w-4" />
-      <span class="text-sm font-medium">Assistant IA active</span>
+  <div *ngIf="!isAdmin()" class="alert alert-warning mb-4">
+    Seuls les administrateurs peuvent modifier les paramètres. Lecture seule.
+  </div>
+
+  <div *ngIf="settings() as form; else loading" class="card card-pad space-y-6">
+    <label class="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-slate-200 p-4">
+      <div>
+        <span class="text-sm font-medium text-slate-900">Assistant IA activé</span>
+        <p class="mt-0.5 text-xs text-slate-500">Désactivez pour que les clients soient pris en charge manuellement.</p>
+      </div>
+      <input type="checkbox"
+             [ngModel]="form.enabled"
+             (ngModelChange)="update('enabled', $event)"
+             [disabled]="!isAdmin()"
+             class="h-5 w-5 rounded border-slate-300 accent-indigo-600" />
     </label>
 
     <div>
-      <label class="block text-sm font-medium mb-1">Prompt systeme</label>
-      <textarea
-        [ngModel]="form.systemPrompt"
-        (ngModelChange)="update('systemPrompt', $event)"
-        [disabled]="!isAdmin()"
-        rows="12"
-        class="w-full border rounded p-2 text-sm font-mono resize-y disabled:bg-gray-50"></textarea>
-      <p class="text-xs text-gray-500 mt-1">
-        Regles de langue, ton, interdiction d'inventer prix/stock et workflow de commande.
+      <label for="systemPrompt" class="label">Prompt système</label>
+      <textarea id="systemPrompt"
+                [ngModel]="form.systemPrompt"
+                (ngModelChange)="update('systemPrompt', $event)"
+                [disabled]="!isAdmin()"
+                rows="12"
+                class="input resize-y font-mono text-xs leading-relaxed"></textarea>
+      <p class="mt-1.5 text-xs text-slate-500">
+        Règles de langue, ton, interdiction d'inventer prix/stock et workflow de commande.
       </p>
     </div>
 
     <div>
-      <label class="block text-sm font-medium mb-1">Message de secours</label>
-      <textarea
-        [ngModel]="form.fallbackMessage"
-        (ngModelChange)="update('fallbackMessage', $event)"
-        [disabled]="!isAdmin()"
-        rows="3"
-        class="w-full border rounded p-2 text-sm resize-y disabled:bg-gray-50"></textarea>
-      <p class="text-xs text-gray-500 mt-1">
-        Envoye au client quand l'IA est active mais indisponible (quota, timeout, erreur fournisseur).
+      <label for="fallbackMessage" class="label">Message de secours</label>
+      <textarea id="fallbackMessage"
+                [ngModel]="form.fallbackMessage"
+                (ngModelChange)="update('fallbackMessage', $event)"
+                [disabled]="!isAdmin()"
+                rows="3"
+                class="input resize-y"></textarea>
+      <p class="mt-1.5 text-xs text-slate-500">
+        Envoyé au client quand l'IA est active mais indisponible (quota, timeout, erreur fournisseur).
       </p>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
       <div>
-        <label class="block text-sm font-medium mb-1">Messages d'historique</label>
-        <input
-          type="number"
-          min="1"
-          max="100"
-          [ngModel]="form.historyLimit"
-          (ngModelChange)="updateNumber('historyLimit', $event)"
-          [disabled]="!isAdmin()"
-          class="w-full border rounded p-2 text-sm disabled:bg-gray-50" />
+        <label for="historyLimit" class="label">Messages d'historique</label>
+        <input id="historyLimit" type="number" min="1" max="100"
+               [ngModel]="form.historyLimit" (ngModelChange)="updateNumber('historyLimit', $event)"
+               [disabled]="!isAdmin()" class="input" />
       </div>
       <div>
-        <label class="block text-sm font-medium mb-1">Produits par recherche</label>
-        <input
-          type="number"
-          min="1"
-          max="50"
-          [ngModel]="form.maxSearchResults"
-          (ngModelChange)="updateNumber('maxSearchResults', $event)"
-          [disabled]="!isAdmin()"
-          class="w-full border rounded p-2 text-sm disabled:bg-gray-50" />
+        <label for="maxSearchResults" class="label">Produits par recherche</label>
+        <input id="maxSearchResults" type="number" min="1" max="50"
+               [ngModel]="form.maxSearchResults" (ngModelChange)="updateNumber('maxSearchResults', $event)"
+               [disabled]="!isAdmin()" class="input" />
       </div>
       <div>
-        <label class="block text-sm font-medium mb-1">Validite brouillon (min)</label>
-        <input
-          type="number"
-          min="1"
-          max="1440"
-          [ngModel]="form.pendingOrderTtlMinutes"
-          (ngModelChange)="updateNumber('pendingOrderTtlMinutes', $event)"
-          [disabled]="!isAdmin()"
-          class="w-full border rounded p-2 text-sm disabled:bg-gray-50" />
+        <label for="pendingOrderTtlMinutes" class="label">Validité brouillon (min)</label>
+        <input id="pendingOrderTtlMinutes" type="number" min="1" max="1440"
+               [ngModel]="form.pendingOrderTtlMinutes" (ngModelChange)="updateNumber('pendingOrderTtlMinutes', $event)"
+               [disabled]="!isAdmin()" class="input" />
       </div>
     </div>
 
-    <div class="flex justify-end">
-      <button
-        type="button"
-        (click)="save()"
-        [disabled]="!isAdmin() || saving()"
-        class="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white px-4 py-2 rounded text-sm">
-        {{ saving() ? 'Enregistrement...' : 'Enregistrer' }}
+    <div class="flex justify-end border-t border-slate-100 pt-5">
+      <button type="button" (click)="save()" [disabled]="!isAdmin() || saving()" class="btn btn-primary">
+        {{ saving() ? 'Enregistrement...' : 'Enregistrer les modifications' }}
       </button>
     </div>
   </div>
 
   <ng-template #loading>
-    <div class="bg-white rounded shadow p-5 text-sm text-gray-500">Chargement des parametres...</div>
+    <div class="card card-pad text-sm text-slate-400">Chargement des paramètres...</div>
   </ng-template>
 </div>

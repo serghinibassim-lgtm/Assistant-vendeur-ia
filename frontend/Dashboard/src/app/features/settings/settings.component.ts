@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { AssistantSettings } from '../../core/models/assistant-settings.model';
 import { AssistantSettingsService } from '../../core/services/assistant-settings.service';
 import { AuthService } from '../../core/services/auth.service';
+import { NotificationService } from '../../core/services/notification.service';
 
 @Component({
   selector: 'app-settings',
@@ -15,12 +16,11 @@ export class SettingsComponent implements OnInit {
   readonly settings = signal<AssistantSettings | null>(null);
   readonly isAdmin = signal(false);
   readonly saving = signal(false);
-  readonly success = signal('');
-  readonly error = signal('');
 
   constructor(
     private assistantSettingsService: AssistantSettingsService,
-    private auth: AuthService
+    private auth: AuthService,
+    private notifications: NotificationService
   ) {}
 
   ngOnInit(): void {
@@ -30,7 +30,7 @@ export class SettingsComponent implements OnInit {
     });
     this.assistantSettingsService.get().subscribe({
       next: (settings) => this.settings.set(settings),
-      error: (err) => this.error.set(this.errorMessage(err))
+      error: (err) => this.notifications.error(this.errorMessage(err))
     });
   }
 
@@ -38,7 +38,6 @@ export class SettingsComponent implements OnInit {
     const current = this.settings();
     if (current) {
       this.settings.set({ ...current, [key]: value });
-      this.success.set('');
     }
   }
 
@@ -56,16 +55,14 @@ export class SettingsComponent implements OnInit {
     }
 
     this.saving.set(true);
-    this.success.set('');
-    this.error.set('');
     this.assistantSettingsService.update(current).subscribe({
       next: (settings) => {
         this.settings.set(settings);
-        this.success.set('Parametres enregistres.');
+        this.notifications.success('Paramètres enregistrés.');
         this.saving.set(false);
       },
       error: (err) => {
-        this.error.set(this.errorMessage(err));
+        this.notifications.error(this.errorMessage(err));
         this.saving.set(false);
       }
     });

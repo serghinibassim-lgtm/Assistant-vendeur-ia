@@ -1,51 +1,130 @@
-<div class="p-6">
-  <h1 class="text-2xl font-bold mb-4">Commandes</h1>
-
-  <div class="bg-white p-4 rounded shadow mb-6">
-    <h2 class="font-semibold mb-2">Nouvelle commande</h2>
-    <select [(ngModel)]="customerId" class="border p-2 rounded mb-2 w-full">
-      <option [ngValue]="null">-- Client --</option>
-      <option *ngFor="let c of customers" [ngValue]="c.id">{{ c.fullName }}</option>
-    </select>
-    <div *ngFor="let line of lines; let i = index" class="flex gap-2 mb-2">
-      <select [(ngModel)]="line.productId" class="border p-2 rounded flex-1">
-        <option [ngValue]="null">-- Produit --</option>
-        <option *ngFor="let p of products" [ngValue]="p.id">{{ p.name }}</option>
-      </select>
-      <input [(ngModel)]="line.quantity" type="number" min="1" class="border p-2 rounded w-24" />
-      <button type="button" (click)="removeLine(i)" class="bg-red-500 text-white px-3 rounded">X</button>
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Commandes</h1>
+      <p class="page-subtitle">Suivez et créez les commandes de vos clients.</p>
     </div>
-    <div class="flex gap-2">
-      <button type="button" (click)="addLine()" class="bg-gray-300 px-4 py-2 rounded">+ Ligne</button>
-      <button type="button" (click)="submit()" class="bg-blue-600 text-white px-4 py-2 rounded">Creer</button>
-    </div>
-    <p *ngIf="message" class="mt-2 text-sm">{{ message }}</p>
+    <button type="button" (click)="openCreate()" class="btn btn-primary whitespace-nowrap">
+      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+      Nouvelle commande
+    </button>
   </div>
 
-  <table class="w-full bg-white rounded shadow">
-    <thead class="bg-gray-100">
-      <tr>
-        <th class="p-2 text-left">N°</th>
-        <th class="p-2 text-left">Client</th>
-        <th class="p-2 text-left">Total</th>
-        <th class="p-2 text-left">Statut</th>
-        <th class="p-2 text-left">Actions</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr *ngFor="let o of orders" class="border-t">
-        <td class="p-2">{{ o.orderNumber }}</td>
-        <td class="p-2">{{ o.customerId }}</td>
-        <td class="p-2">{{ o.total }}</td>
-        <td class="p-2">
-          <select [ngModel]="o.status" (ngModelChange)="updateStatus(o.id, $event)" class="border p-1 rounded">
-            <option *ngFor="let s of statuses" [value]="s">{{ s }}</option>
+  <div class="card overflow-hidden">
+    <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+      <h2 class="card-title">Toutes les commandes</h2>
+      <span class="badge bg-slate-100 text-slate-600">{{ orders().length }} commande(s)</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>N°</th>
+            <th>Client</th>
+            <th>Total</th>
+            <th>Statut</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="loading()">
+            <td colspan="5" class="py-10 text-center text-slate-400">Chargement...</td>
+          </tr>
+          <tr *ngIf="!loading() && orders().length === 0">
+            <td colspan="5" class="py-10 text-center text-slate-400">Aucune commande enregistrée.</td>
+          </tr>
+          <tr *ngFor="let o of orders()">
+            <td>
+              <p class="font-mono text-xs font-medium text-slate-700">{{ o.orderNumber }}</p>
+              <p class="mt-0.5 text-xs text-slate-400">{{ o.createdAt | date:'dd/MM/yyyy HH:mm' }}</p>
+            </td>
+            <td class="font-medium text-slate-900">{{ customerName(o.customerId) }}</td>
+            <td class="font-medium whitespace-nowrap text-slate-900">{{ o.total | number:'1.2-2' }} DH</td>
+            <td>
+              <div class="flex items-center gap-2">
+                <span class="badge" [ngClass]="statusClass(o.status)">{{ statusLabel(o.status) }}</span>
+                <select [ngModel]="o.status" (ngModelChange)="updateStatus(o, $event)"
+                        class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 outline-none focus:border-indigo-400"
+                        aria-label="Changer le statut">
+                  <option *ngFor="let s of statuses" [value]="s">{{ statusLabel(s) }}</option>
+                </select>
+              </div>
+            </td>
+            <td>
+              <div class="flex justify-end">
+                <button type="button" (click)="askCancel(o)" [disabled]="o.status === 'CANCELLED' || o.status === 'DELIVERED'"
+                        class="rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40">
+                  Annuler
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <app-modal [open]="formOpen()"
+             title="Nouvelle commande"
+             subtitle="Sélectionnez un client et les articles à commander."
+             size="xl"
+             (cancelled)="closeForm()">
+    <form (ngSubmit)="submit()">
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div>
+          <label for="customer" class="label">Client</label>
+          <select id="customer" name="customer" [ngModel]="customerId()" (ngModelChange)="customerId.set($event)" class="input">
+            <option [ngValue]="null">— Choisir un client —</option>
+            <option *ngFor="let c of customers()" [ngValue]="c.id">{{ c.fullName }}</option>
           </select>
-        </td>
-        <td class="p-2">
-          <button (click)="cancel(o.id)" class="text-red-600">Annuler</button>
-        </td>
-      </tr>
-    </tbody>
-  </table>
+        </div>
+
+        <div class="lg:col-span-2">
+          <label class="label">Articles</label>
+          <div class="space-y-2">
+            <div *ngFor="let line of lines(); let i = index" class="flex gap-2">
+              <select [ngModel]="line.productId" (ngModelChange)="updateLine(i, 'productId', $event)"
+                      [ngModelOptions]="{ standalone: true }" class="input flex-1">
+                <option [ngValue]="null">— Choisir un produit —</option>
+                <option *ngFor="let p of products()" [ngValue]="p.id">{{ p.name }} — {{ p.price }} DH</option>
+              </select>
+              <input type="number" min="1" [ngModel]="line.quantity" (ngModelChange)="updateLine(i, 'quantity', +$event)"
+                     [ngModelOptions]="{ standalone: true }" class="input w-24" aria-label="Quantité" />
+              <button type="button" (click)="removeLine(i)" [disabled]="lines().length === 1"
+                      class="rounded-xl border border-slate-200 px-3 text-slate-400 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40"
+                      aria-label="Retirer la ligne">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <button type="button" (click)="addLine()"
+                  class="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 hover:text-indigo-700">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Ajouter une ligne
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
+        <button type="button" (click)="closeForm()" class="btn btn-secondary">Annuler</button>
+        <button type="submit" [disabled]="saving()" class="btn btn-primary">
+          {{ saving() ? 'Création...' : 'Créer la commande' }}
+        </button>
+      </div>
+    </form>
+  </app-modal>
+
+  <app-confirm-dialog [open]="pendingCancel() !== null"
+                      title="Annuler la commande"
+                      [message]="cancelMessage()"
+                      confirmLabel="Annuler la commande"
+                      cancelLabel="Retour"
+                      (confirmed)="confirmCancel()"
+                      (cancelled)="dismissCancel()" />
 </div>

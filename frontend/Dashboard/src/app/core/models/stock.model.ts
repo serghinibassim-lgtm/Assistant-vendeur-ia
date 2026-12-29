@@ -13,3 +13,11 @@ export interface StockMovementRequest {
   quantity: number;
   reason: string;
 }
+
+export interface StockMovement {
+  id: number;
+  type: MovementType;
+  quantity: number;
+  reason: string | null;
+  createdAt: string;
+}

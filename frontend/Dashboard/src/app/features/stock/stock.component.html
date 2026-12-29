@@ -1,27 +1,204 @@
-<div class="p-6">
-  <h1 class="text-2xl font-bold mb-4">Stock</h1>
-  <div class="bg-white p-4 rounded shadow mb-6 flex gap-2 items-center">
-    <select [(ngModel)]="selectedProductId" (change)="loadStock()" class="border p-2 rounded flex-1">
-      <option [ngValue]="null">-- Produit --</option>
-      <option *ngFor="let p of products" [ngValue]="p.id">{{ p.name }}</option>
-    </select>
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Stock</h1>
+      <p class="page-subtitle">Liste des produits, quantités disponibles et mouvements d'inventaire.</p>
+    </div>
   </div>
 
-  <div *ngIf="stock" class="bg-white p-4 rounded shadow mb-6">
-    <p><strong>Produit :</strong> {{ stock.productName }}</p>
-    <p><strong>Quantite :</strong> {{ stock.quantity }}</p>
-    <p><strong>Seuil min :</strong> {{ stock.minimumQuantity }}</p>
+  <div class="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <div class="card card-pad">
+      <p class="text-sm font-medium text-slate-500">Produits</p>
+      <p class="mt-2 text-2xl font-semibold tracking-tight text-slate-900">{{ rows().length }}</p>
+    </div>
+    <div class="card card-pad">
+      <p class="text-sm font-medium text-slate-500">Unités en stock</p>
+      <p class="mt-2 text-2xl font-semibold tracking-tight text-slate-900">{{ totalUnits() }}</p>
+    </div>
+    <div class="card card-pad">
+      <p class="text-sm font-medium text-slate-500">Stock faible</p>
+      <p class="mt-2 text-2xl font-semibold tracking-tight text-amber-600">{{ lowStockCount() }}</p>
+    </div>
+    <div class="card card-pad">
+      <p class="text-sm font-medium text-slate-500">Ruptures</p>
+      <p class="mt-2 text-2xl font-semibold tracking-tight text-rose-600">{{ outOfStockCount() }}</p>
+    </div>
   </div>
 
-  <form (ngSubmit)="submit()" class="bg-white p-4 rounded shadow grid grid-cols-1 md:grid-cols-4 gap-2">
-    <select [(ngModel)]="movement.type" name="type" class="border p-2 rounded">
-      <option value="IN">Entree</option>
-      <option value="OUT">Sortie</option>
-      <option value="ADJUSTMENT">Ajustement</option>
-    </select>
-    <input [(ngModel)]="movement.quantity" name="quantity" type="number" min="1" class="border p-2 rounded" />
-    <input [(ngModel)]="movement.reason" name="reason" placeholder="Raison" class="border p-2 rounded" />
-    <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded">Valider</button>
-  </form>
-  <p *ngIf="message" class="mt-2 text-sm">{{ message }}</p>
+  <div class="card card-pad mb-6">
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_260px]">
+      <div>
+        <label for="stockSearch" class="label">Rechercher</label>
+        <input id="stockSearch" type="search" placeholder="Nom du produit ou SKU..."
+               [ngModel]="search()" (ngModelChange)="search.set($event)" class="input" />
+      </div>
+      <div>
+        <label for="categoryFilter" class="label">Filtrer par catégorie</label>
+        <select id="categoryFilter" [ngModel]="categoryFilter()" (ngModelChange)="categoryFilter.set($event)" class="input">
+          <option [ngValue]="null">Toutes les catégories</option>
+          <option *ngFor="let c of categories()" [ngValue]="c.id">{{ c.name }}</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-6 overflow-hidden">
+    <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+      <h2 class="card-title">État du stock</h2>
+      <span class="badge bg-slate-100 text-slate-600">{{ rows().length }} produit(s)</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Produit</th>
+            <th>Catégorie</th>
+            <th>Quantité</th>
+            <th>Seuil min</th>
+            <th>Statut</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="loading()">
+            <td colspan="6" class="py-10 text-center text-slate-400">Chargement du stock...</td>
+          </tr>
+          <tr *ngIf="!loading() && rows().length === 0">
+            <td colspan="6" class="py-10 text-center text-slate-400">Aucun produit trouvé pour ce filtre.</td>
+          </tr>
+          <tr *ngFor="let row of rows()"
+              (click)="selectProduct(row.product.id)"
+              class="cursor-pointer"
+              [class.bg-indigo-50]="selectedProductId() === row.product.id">
+            <td>
+              <p class="font-medium text-slate-900">{{ row.product.name }}</p>
+              <p class="mt-0.5 font-mono text-xs text-slate-400">{{ row.product.sku }}</p>
+            </td>
+            <td class="text-slate-600">{{ row.product.categoryName || '—' }}</td>
+            <td class="text-lg font-semibold text-slate-900">{{ row.quantity }}</td>
+            <td class="text-slate-600">{{ row.minimumQuantity }}</td>
+            <td>
+              <span class="badge" [ngClass]="statusClass(row)">{{ statusLabel(row) }}</span>
+            </td>
+            <td>
+              <div class="flex justify-end gap-2">
+                <button type="button" (click)="$event.stopPropagation(); selectProduct(row.product.id)"
+                        class="rounded-lg px-2.5 py-1.5 text-xs font-medium text-indigo-600 hover:bg-indigo-50">
+                  Historique
+                </button>
+                <button type="button" (click)="$event.stopPropagation(); openMovement(row.product.id)"
+                        class="rounded-lg px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50">
+                  Mouvement
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div *ngIf="selectedProduct() as product" class="space-y-6">
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div class="card card-pad">
+        <p class="text-sm font-medium text-slate-500">Produit</p>
+        <p class="mt-2 font-semibold text-slate-900">{{ product.name }}</p>
+        <p class="mt-0.5 font-mono text-xs text-slate-400">{{ product.sku }}</p>
+      </div>
+      <div class="card card-pad">
+        <p class="text-sm font-medium text-slate-500">Quantité disponible</p>
+        <p class="mt-2 text-3xl font-semibold tracking-tight text-slate-900">
+          {{ stock()?.quantity ?? 0 }}
+        </p>
+      </div>
+      <div class="card card-pad">
+        <p class="text-sm font-medium text-slate-500">Seuil minimum</p>
+        <p class="mt-2 text-3xl font-semibold tracking-tight text-slate-900">
+          {{ stock()?.minimumQuantity ?? 0 }}
+        </p>
+      </div>
+    </div>
+
+    <div class="card overflow-hidden">
+      <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <div>
+          <h2 class="card-title">Historique des mouvements</h2>
+          <p class="mt-0.5 text-xs text-slate-500">{{ product.name }}</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="badge bg-slate-100 text-slate-600">{{ movements().length }} mouvement(s)</span>
+          <button type="button" (click)="openMovement(product.id)" class="btn btn-primary btn-sm">
+            Nouveau mouvement
+          </button>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Type</th>
+              <th>Quantité</th>
+              <th>Raison</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngIf="movements().length === 0">
+              <td colspan="4" class="py-8 text-center text-slate-400">Aucun mouvement enregistré.</td>
+            </tr>
+            <tr *ngFor="let m of movements()">
+              <td class="whitespace-nowrap text-slate-500">{{ m.createdAt | date:'dd/MM/yyyy HH:mm' }}</td>
+              <td>
+                <span class="badge"
+                      [ngClass]="m.type === 'IN' ? 'bg-emerald-50 text-emerald-700' : (m.type === 'OUT' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700')">
+                  {{ m.type === 'IN' ? 'Entrée' : (m.type === 'OUT' ? 'Sortie' : 'Ajustement') }}
+                </span>
+              </td>
+              <td class="font-medium text-slate-900">{{ m.quantity }}</td>
+              <td class="text-slate-500">{{ m.reason || '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <app-modal [open]="movementModalOpen()"
+             title="Nouveau mouvement"
+             [subtitle]="selectedProduct()?.name || ''"
+             size="md"
+             (cancelled)="closeMovement()">
+    <form (ngSubmit)="submitMovement()" class="space-y-4">
+      <div *ngIf="formError()" class="alert alert-error">{{ formError() }}</div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label for="type" class="label">Type</label>
+          <select id="type" [ngModel]="movement().type" (ngModelChange)="updateMovement('type', $event)"
+                  name="type" class="input">
+            <option value="IN">Entrée</option>
+            <option value="OUT">Sortie</option>
+            <option value="ADJUSTMENT">Ajustement</option>
+          </select>
+        </div>
+        <div>
+          <label for="quantity" class="label">Quantité</label>
+          <input id="quantity" [ngModel]="movement().quantity" (ngModelChange)="updateMovement('quantity', +$event)"
+                 name="quantity" type="number" min="1" class="input" />
+        </div>
+      </div>
+      <div>
+        <label for="reason" class="label">Raison</label>
+        <input id="reason" [ngModel]="movement().reason" (ngModelChange)="updateMovement('reason', $event)"
+               name="reason" placeholder="Ex : réapprovisionnement fournisseur" class="input" />
+      </div>
+
+      <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+        <button type="button" (click)="closeMovement()" class="btn btn-secondary">Annuler</button>
+        <button type="submit" [disabled]="saving()" class="btn btn-primary">
+          {{ saving() ? 'Enregistrement...' : 'Valider le mouvement' }}
+        </button>
+      </div>
+    </form>
+  </app-modal>
 </div>

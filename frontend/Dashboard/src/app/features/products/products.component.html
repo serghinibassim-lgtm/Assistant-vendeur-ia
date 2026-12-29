@@ -1,43 +1,139 @@
-<div class="p-6">
-  <h1 class="text-2xl font-bold mb-4">Produits</h1>
-  <form (ngSubmit)="submit()" class="bg-white p-4 rounded shadow mb-6 grid grid-cols-1 md:grid-cols-6 gap-2">
-    <input [(ngModel)]="form.sku" name="sku" placeholder="SKU" class="border p-2 rounded" required />
-    <input [(ngModel)]="form.name" name="name" placeholder="Nom" class="border p-2 rounded" required />
-    <input [(ngModel)]="form.description" name="description" placeholder="Description" class="border p-2 rounded" />
-    <input [(ngModel)]="form.price" name="price" type="number" step="0.01" placeholder="Prix" class="border p-2 rounded" required />
-    <select [(ngModel)]="form.categoryId" name="categoryId" class="border p-2 rounded">
-      <option [ngValue]="null">-- Catégorie --</option>
-      <option *ngFor="let c of categories" [ngValue]="c.id">{{ c.name }}</option>
-    </select>
-    <div class="flex gap-2">
-      <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded">{{ editingId ? 'Modifier' : 'Ajouter' }}</button>
-      <button type="button" (click)="reset()" class="bg-gray-300 px-4 py-2 rounded">Annuler</button>
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Produits</h1>
+      <p class="page-subtitle">Gérez le catalogue de votre boutique.</p>
     </div>
-  </form>
+    <div class="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+      <div class="relative w-full sm:w-72">
+        <svg class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"
+             viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
+        </svg>
+        <input type="search" placeholder="Rechercher un produit ou SKU..."
+               [ngModel]="search()" (ngModelChange)="search.set($event)" class="input pl-9" />
+      </div>
+      <button type="button" (click)="openCreate()" class="btn btn-primary whitespace-nowrap">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        Nouveau produit
+      </button>
+    </div>
+  </div>
 
-  <table class="w-full bg-white rounded shadow">
-    <thead class="bg-gray-100">
-      <tr>
-        <th class="p-2 text-left">SKU</th>
-        <th class="p-2 text-left">Nom</th>
-        <th class="p-2 text-left">Prix</th>
-        <th class="p-2 text-left">Catégorie</th>
-        <th class="p-2 text-left">Actif</th>
-        <th class="p-2"></th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr *ngFor="let p of products" class="border-t">
-        <td class="p-2">{{ p.sku }}</td>
-        <td class="p-2">{{ p.name }}</td>
-        <td class="p-2">{{ p.price }}</td>
-        <td class="p-2">{{ p.categoryName }}</td>
-        <td class="p-2">{{ p.active ? 'Oui' : 'Non' }}</td>
-        <td class="p-2 space-x-2">
-          <button (click)="edit(p)" class="text-blue-600">Modifier</button>
-          <button (click)="remove(p.id)" class="text-red-600">Supprimer</button>
-        </td>
-      </tr>
-    </tbody>
-  </table>
+  <div class="card overflow-hidden">
+    <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+      <h2 class="card-title">Catalogue</h2>
+      <span class="badge bg-slate-100 text-slate-600">{{ filteredProducts().length }} produit(s)</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Produit</th>
+            <th>Catégorie</th>
+            <th>Prix</th>
+            <th>Statut</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngIf="loading()">
+            <td colspan="5" class="py-10 text-center text-slate-400">Chargement du catalogue...</td>
+          </tr>
+          <tr *ngIf="!loading() && filteredProducts().length === 0">
+            <td colspan="5" class="py-10 text-center text-slate-400">Aucun produit trouvé.</td>
+          </tr>
+          <tr *ngFor="let p of filteredProducts()">
+            <td>
+              <p class="font-medium text-slate-900">{{ p.name }}</p>
+              <p class="mt-0.5 font-mono text-xs text-slate-400">{{ p.sku }}</p>
+            </td>
+            <td>
+              <span class="text-slate-600">{{ p.categoryName || '—' }}</span>
+            </td>
+            <td class="font-medium whitespace-nowrap text-slate-900">{{ p.price | number:'1.2-2' }} DH</td>
+            <td>
+              <span class="badge" [ngClass]="p.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'">
+                <span class="h-1.5 w-1.5 rounded-full" [ngClass]="p.active ? 'bg-emerald-500' : 'bg-slate-400'"></span>
+                {{ p.active ? 'Actif' : 'Inactif' }}
+              </span>
+            </td>
+            <td>
+              <div class="flex justify-end gap-2">
+                <button type="button" (click)="edit(p)"
+                        class="rounded-lg px-2.5 py-1.5 text-xs font-medium text-indigo-600 hover:bg-indigo-50">
+                  Modifier
+                </button>
+                <button type="button" (click)="askDelete(p)"
+                        class="rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50">
+                  Supprimer
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <app-modal [open]="formOpen()"
+             [title]="editingId() ? 'Modifier le produit' : 'Nouveau produit'"
+             [subtitle]="editingId() ? 'Mettez à jour les informations du produit.' : 'Ajoutez un produit au catalogue.'"
+             size="lg"
+             (cancelled)="closeForm()">
+    <form (ngSubmit)="submit()">
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div>
+          <label for="sku" class="label">SKU</label>
+          <input id="sku" [ngModel]="form().sku" (ngModelChange)="updateForm('sku', $event)"
+                 name="sku" placeholder="Ex : PC-HP-PAV15" class="input" required />
+        </div>
+        <div>
+          <label for="name" class="label">Nom</label>
+          <input id="name" [ngModel]="form().name" (ngModelChange)="updateForm('name', $event)"
+                 name="name" placeholder="Nom du produit" class="input" required />
+        </div>
+        <div>
+          <label for="price" class="label">Prix (DH)</label>
+          <input id="price" [ngModel]="form().price" (ngModelChange)="updateForm('price', +$event)"
+                 name="price" type="number" min="0" step="0.01" placeholder="0.00" class="input" required />
+        </div>
+        <div class="md:col-span-2 lg:col-span-1">
+          <label for="categoryId" class="label">Catégorie</label>
+          <select id="categoryId" [ngModel]="form().categoryId" (ngModelChange)="updateForm('categoryId', $event)"
+                  name="categoryId" class="input">
+            <option [ngValue]="null">Sans catégorie</option>
+            <option *ngFor="let c of categories()" [ngValue]="c.id">{{ c.name }}</option>
+          </select>
+        </div>
+        <div class="md:col-span-2">
+          <label for="description" class="label">Description</label>
+          <input id="description" [ngModel]="form().description" (ngModelChange)="updateForm('description', $event)"
+                 name="description" placeholder="Caractéristiques principales" class="input" />
+        </div>
+      </div>
+
+      <label class="mt-4 inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+        <input type="checkbox" [ngModel]="form().active" (ngModelChange)="updateForm('active', $event)"
+               name="active" class="h-4 w-4 rounded border-slate-300 text-indigo-600 accent-indigo-600" />
+        Produit actif
+      </label>
+
+      <div class="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
+        <button type="button" (click)="closeForm()" class="btn btn-secondary">Annuler</button>
+        <button type="submit" [disabled]="saving()" class="btn btn-primary">
+          {{ saving() ? 'Enregistrement...' : (editingId() ? 'Enregistrer' : 'Ajouter le produit') }}
+        </button>
+      </div>
+    </form>
+  </app-modal>
+
+  <app-confirm-dialog [open]="pendingDelete() !== null"
+                      title="Supprimer le produit"
+                      [message]="deleteMessage()"
+                      confirmLabel="Supprimer"
+                      (confirmed)="confirmDelete()"
+                      (cancelled)="cancelDelete()" />
 </div>

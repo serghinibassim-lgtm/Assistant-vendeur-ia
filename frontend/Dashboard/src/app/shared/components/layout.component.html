@@ -1,19 +1,115 @@
-<div class="flex min-h-screen">
-  <aside class="w-60 bg-gray-800 text-white p-4 space-y-2">
-    <h2 class="text-xl font-bold mb-4">Dashboard</h2>
-    <nav class="space-y-1">
-      <a routerLink="/dashboard" routerLinkActive="bg-gray-700" class="block px-3 py-2 rounded hover:bg-gray-700">Tableau de bord</a>
-      <a routerLink="/products" routerLinkActive="bg-gray-700" class="block px-3 py-2 rounded hover:bg-gray-700">Produits</a>
-      <a routerLink="/categories" routerLinkActive="bg-gray-700" class="block px-3 py-2 rounded hover:bg-gray-700">Catégories</a>
-      <a routerLink="/stock" routerLinkActive="bg-gray-700" class="block px-3 py-2 rounded hover:bg-gray-700">Stock</a>
-      <a routerLink="/customers" routerLinkActive="bg-gray-700" class="block px-3 py-2 rounded hover:bg-gray-700">Clients</a>
-      <a routerLink="/orders" routerLinkActive="bg-gray-700" class="block px-3 py-2 rounded hover:bg-gray-700">Commandes</a>
-      <a routerLink="/inbox" routerLinkActive="bg-gray-700" class="block px-3 py-2 rounded hover:bg-gray-700">Inbox</a>
-      <a routerLink="/settings" routerLinkActive="bg-gray-700" class="block px-3 py-2 rounded hover:bg-gray-700">Paramètres assistant</a>
+<div class="min-h-screen bg-[#f6f7fb]">
+  <!-- Overlay mobile -->
+  <div *ngIf="sidebarOpen()" (click)="closeSidebar()"
+       class="fixed inset-0 z-30 bg-slate-900/40 backdrop-blur-sm lg:hidden"></div>
+
+  <!-- Sidebar -->
+  <aside
+    class="fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-200/80 bg-white transition-transform duration-200 lg:translate-x-0"
+    [class.-translate-x-full]="!sidebarOpen()">
+    <div class="flex h-16 items-center gap-3 border-b border-slate-100 px-5">
+      <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm shadow-indigo-600/30">
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 10h8" /><path d="M8 14h5" />
+          <path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.4 0-2.7-.3-3.9-.9L4 21l1.4-4.2A8.5 8.5 0 1 1 21 12Z" />
+        </svg>
+      </div>
+      <div class="leading-tight">
+        <p class="text-sm font-semibold text-slate-900">Assistant Vendeur</p>
+        <p class="text-[11px] font-medium tracking-wide text-slate-400 uppercase">Dashboard IA</p>
+      </div>
+      <button type="button" (click)="closeSidebar()"
+              class="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 lg:hidden" aria-label="Fermer le menu">
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </button>
+    </div>
+
+    <nav class="flex-1 space-y-6 overflow-y-auto px-3 py-5">
+      <div *ngFor="let group of groups">
+        <p class="mb-2 px-3 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">{{ group.title }}</p>
+        <div class="space-y-1">
+          <a *ngFor="let item of group.items"
+             [routerLink]="item.path"
+             (click)="closeSidebar()"
+             routerLinkActive="bg-indigo-50 text-indigo-700"
+             [routerLinkActiveOptions]="{ exact: item.path === '/dashboard' }"
+             class="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">
+            <svg class="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <ng-container [ngSwitch]="item.icon">
+                <ng-container *ngSwitchCase="'grid'">
+                  <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" />
+                  <rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />
+                </ng-container>
+                <ng-container *ngSwitchCase="'box'">
+                  <path d="M21 8l-9-5-9 5 9 5 9-5Z" /><path d="M3 8v8l9 5 9-5V8" /><path d="M12 13v8" />
+                </ng-container>
+                <ng-container *ngSwitchCase="'tag'">
+                  <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z" /><circle cx="7.5" cy="7.5" r="1.5" />
+                </ng-container>
+                <ng-container *ngSwitchCase="'layers'">
+                  <path d="M12 2 2 7l10 5 10-5-10-5Z" /><path d="m2 12 10 5 10-5" /><path d="m2 17 10 5 10-5" />
+                </ng-container>
+                <ng-container *ngSwitchCase="'users'">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
+                  <path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                </ng-container>
+                <ng-container *ngSwitchCase="'receipt'">
+                  <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1Z" />
+                  <path d="M8 7h8" /><path d="M8 11h8" /><path d="M8 15h5" />
+                </ng-container>
+                <ng-container *ngSwitchCase="'chat'">
+                  <path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.4 0-2.7-.3-3.9-.9L4 21l1.4-4.2A8.5 8.5 0 1 1 21 12Z" />
+                  <path d="M8 10h8" /><path d="M8 14h5" />
+                </ng-container>
+                <ng-container *ngSwitchCase="'settings'">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+                </ng-container>
+              </ng-container>
+            </svg>
+            {{ item.label }}
+          </a>
+        </div>
+      </div>
     </nav>
-    <button (click)="logout()" class="mt-6 w-full bg-red-600 py-2 rounded">Déconnexion</button>
+
+    <div class="border-t border-slate-100 p-3">
+      <div class="flex items-center gap-3 rounded-xl px-2 py-2">
+        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700">
+          {{ initials() }}
+        </div>
+        <div class="min-w-0 flex-1 leading-tight">
+          <p class="truncate text-sm font-medium text-slate-900">{{ displayName() }}</p>
+          <p class="truncate text-xs text-slate-500">{{ roleLabel() }}</p>
+        </div>
+        <button type="button" (click)="logout()" title="Déconnexion"
+                class="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" aria-label="Déconnexion">
+          <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5" /><path d="M21 12H9" />
+          </svg>
+        </button>
+      </div>
+    </div>
   </aside>
-  <main class="flex-1 bg-gray-100">
-    <router-outlet></router-outlet>
-  </main>
+
+  <!-- Contenu -->
+  <div class="flex min-h-screen flex-col lg:pl-64">
+    <header class="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200/80 bg-white/85 px-4 backdrop-blur lg:hidden">
+      <button type="button" (click)="sidebarOpen.set(true)"
+              class="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50" aria-label="Ouvrir le menu">
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+      </button>
+      <span class="text-sm font-semibold text-slate-900">Assistant Vendeur IA</span>
+    </header>
+
+    <main class="flex-1">
+      <router-outlet></router-outlet>
+    </main>
+  </div>
+
+  <app-toast-container />
 </div>

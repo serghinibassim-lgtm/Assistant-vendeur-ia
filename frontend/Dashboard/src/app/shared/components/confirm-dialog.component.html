@@ -1,0 +1,30 @@
+<div *ngIf="open()"
+     class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+     (click)="cancelled.emit()">
+  <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" role="alertdialog" aria-modal="true"
+       (click)="$event.stopPropagation()">
+    <div class="flex items-start gap-4">
+      <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+           [ngClass]="danger() ? 'bg-rose-50 text-rose-600' : 'bg-indigo-50 text-indigo-600'">
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 9v4" /><path d="M12 17h.01" />
+          <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+        </svg>
+      </div>
+      <div class="min-w-0 flex-1">
+        <h2 class="text-base font-semibold text-slate-900">{{ title() }}</h2>
+        <p class="mt-1.5 text-sm text-slate-500">{{ message() }}</p>
+      </div>
+    </div>
+    <div class="mt-6 flex justify-end gap-2">
+      <button type="button" (click)="cancelled.emit()" class="btn btn-secondary">
+        {{ cancelLabel() }}
+      </button>
+      <button type="button" (click)="confirmed.emit()" class="btn"
+              [ngClass]="danger() ? 'btn-danger' : 'btn-primary'">
+        {{ confirmLabel() }}
+      </button>
+    </div>
+  </div>
+</div>

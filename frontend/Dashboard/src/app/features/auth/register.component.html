@@ -1,38 +1,67 @@
-<div class="min-h-screen flex items-center justify-center bg-gray-100">
-  <form (ngSubmit)="submit()" class="bg-white p-8 rounded shadow w-96 space-y-4">
-    <h1 class="text-2xl font-bold text-center">Creer un compte</h1>
-    <p class="text-sm text-gray-500 text-center">
-      Rejoignez le Dashboard Assistant Vendeur
-    </p>
+<div class="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-950 px-4 py-10">
+  <div class="pointer-events-none absolute -top-32 -left-24 h-80 w-80 rounded-full bg-indigo-600/30 blur-3xl"></div>
+  <div class="pointer-events-none absolute -right-24 -bottom-32 h-96 w-96 rounded-full bg-violet-600/25 blur-3xl"></div>
 
-    <div class="grid grid-cols-2 gap-3">
-      <input [(ngModel)]="firstname" name="firstname" type="text" placeholder="Prenom" required
-             autocomplete="given-name" class="w-full border p-2 rounded" />
-      <input [(ngModel)]="lastname" name="lastname" type="text" placeholder="Nom" required
-             autocomplete="family-name" class="w-full border p-2 rounded" />
+  <div class="relative w-full max-w-md">
+    <div class="mb-7 flex flex-col items-center text-center">
+      <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-500 text-white shadow-lg shadow-indigo-500/30">
+        <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 10h8" /><path d="M8 14h5" />
+          <path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.4 0-2.7-.3-3.9-.9L4 21l1.4-4.2A8.5 8.5 0 1 1 21 12Z" />
+        </svg>
+      </div>
+      <h1 class="mt-4 text-2xl font-semibold tracking-tight text-white">Assistant Vendeur IA</h1>
+      <p class="mt-1 text-sm text-slate-400">Créez votre accès au tableau de bord</p>
     </div>
 
-    <input [(ngModel)]="email" name="email" type="email" placeholder="Email" required
-           autocomplete="email" class="w-full border p-2 rounded" />
+    <form (ngSubmit)="submit()" class="card space-y-4 p-7 shadow-2xl shadow-black/30 sm:p-8">
+      <div>
+        <h2 class="text-lg font-semibold text-slate-900">Créer un compte</h2>
+        <p class="mt-1 text-sm text-slate-500">Rejoignez l'espace de gestion de votre boutique.</p>
+      </div>
 
-    <input [(ngModel)]="password" name="password" type="password" placeholder="Mot de passe" required
-           autocomplete="new-password" class="w-full border p-2 rounded" />
-    <p class="text-xs text-gray-500 -mt-2">Minimum 8 caracteres</p>
+      <div *ngIf="error()" class="alert alert-error" role="alert">{{ error() }}</div>
 
-    <input [(ngModel)]="confirmPassword" name="confirmPassword" type="password"
-           placeholder="Confirmer le mot de passe" required autocomplete="new-password"
-           class="w-full border p-2 rounded" />
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label for="firstname" class="label">Prénom</label>
+          <input id="firstname" [(ngModel)]="firstname" name="firstname" type="text" placeholder="Votre prénom"
+                 required autocomplete="given-name" class="input" />
+        </div>
+        <div>
+          <label for="lastname" class="label">Nom</label>
+          <input id="lastname" [(ngModel)]="lastname" name="lastname" type="text" placeholder="Votre nom"
+                 required autocomplete="family-name" class="input" />
+        </div>
+      </div>
 
-    <button type="submit" [disabled]="loading"
-            class="w-full bg-blue-600 text-white p-2 rounded hover:bg-blue-700 disabled:opacity-50">
-      {{ loading ? 'Inscription...' : "S'inscrire" }}
-    </button>
+      <div>
+        <label for="email" class="label">Email</label>
+        <input id="email" [(ngModel)]="email" name="email" type="email" placeholder="vous@boutique.com"
+               required autocomplete="email" class="input" />
+      </div>
 
-    <p *ngIf="error" class="text-red-600 text-sm text-center">{{ error }}</p>
+      <div>
+        <label for="password" class="label">Mot de passe</label>
+        <input id="password" [(ngModel)]="password" name="password" type="password" placeholder="Minimum 8 caractères"
+               required autocomplete="new-password" class="input" />
+      </div>
 
-    <p class="text-sm text-center text-gray-600">
-      Deja un compte ?
-      <a routerLink="/login" class="text-blue-600 hover:underline">Se connecter</a>
-    </p>
-  </form>
+      <div>
+        <label for="confirmPassword" class="label">Confirmer le mot de passe</label>
+        <input id="confirmPassword" [(ngModel)]="confirmPassword" name="confirmPassword" type="password"
+               placeholder="Répétez le mot de passe" required autocomplete="new-password" class="input" />
+      </div>
+
+      <button type="submit" [disabled]="loading()" class="btn btn-primary w-full">
+        <span *ngIf="loading()" class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+        {{ loading() ? 'Inscription...' : "S'inscrire" }}
+      </button>
+
+      <p class="text-center text-sm text-slate-500">
+        Déjà un compte ?
+        <a routerLink="/login" class="font-medium text-indigo-600 hover:text-indigo-700">Se connecter</a>
+      </p>
+    </form>
+  </div>
 </div>

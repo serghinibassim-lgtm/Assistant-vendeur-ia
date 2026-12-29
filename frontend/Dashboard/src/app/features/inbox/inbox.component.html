@@ -1,156 +1,145 @@
-<div class="p-6 h-[calc(100vh-0px)] flex flex-col">
-  <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+<div class="flex h-[calc(100vh-4rem)] flex-col p-4 sm:p-6 lg:h-screen lg:p-8">
+  <div class="page-header mb-4">
     <div>
-      <h1 class="text-2xl font-bold">Inbox</h1>
-      <p class="text-sm text-gray-500">Conversations Telegram et prise en charge humaine</p>
+      <h1 class="page-title">Inbox</h1>
+      <p class="page-subtitle">Conversations Telegram et prise en charge humaine.</p>
     </div>
     <div class="flex items-center gap-2">
-      <label class="text-sm text-gray-600">Statut</label>
-      <select
-        [ngModel]="filter()"
-        (ngModelChange)="changeFilter($event)"
-        class="border p-2 rounded bg-white">
-        <option value="">Tous</option>
+      <select [ngModel]="filter()" (ngModelChange)="changeFilter($event)"
+              class="input w-auto py-2" aria-label="Filtrer par statut">
+        <option value="">Tous les statuts</option>
         <option *ngFor="let status of statuses" [value]="status">{{ statusLabel(status) }}</option>
       </select>
-      <button
-        type="button"
-        (click)="loadConversations()"
-        class="bg-gray-200 hover:bg-gray-300 px-3 py-2 rounded text-sm">
-        Rafraichir
+      <button type="button" (click)="loadConversations()" class="btn btn-secondary" title="Rafraîchir">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-2.6-6.4" /><path d="M21 3v6h-6" />
+        </svg>
+        Rafraîchir
       </button>
     </div>
   </div>
 
-  <div *ngIf="error()" class="mb-3 flex items-start justify-between gap-3 bg-red-50 text-red-700 border border-red-200 px-3 py-2 rounded text-sm">
-    <span>{{ error() }}</span>
-    <button type="button" (click)="error.set('')" class="font-bold">&times;</button>
-  </div>
-
-  <div class="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-4 flex-1 min-h-0">
-    <aside class="bg-white rounded shadow flex flex-col min-h-0">
-      <div class="px-4 py-3 border-b text-sm font-semibold text-gray-700">
-        Conversations
-        <span class="ml-1 text-gray-400">({{ conversations().length }})</span>
+  <div class="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[340px_1fr]">
+    <aside class="card flex min-h-0 flex-col overflow-hidden">
+      <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+        <span class="text-sm font-semibold text-slate-900">Conversations</span>
+        <span class="badge bg-slate-100 text-slate-600">{{ conversations().length }}</span>
       </div>
-      <div class="overflow-y-auto flex-1">
-        <div *ngIf="loading() && conversations().length === 0" class="p-4 text-sm text-gray-500">
+      <div class="flex-1 overflow-y-auto">
+        <div *ngIf="loading() && conversations().length === 0" class="p-5 text-sm text-slate-400">
           Chargement...
         </div>
-        <div *ngIf="!loading() && conversations().length === 0" class="p-4 text-sm text-gray-500">
+        <div *ngIf="!loading() && conversations().length === 0" class="p-5 text-sm text-slate-400">
           Aucune conversation pour ce filtre.
         </div>
-        <button
-          *ngFor="let conversation of conversations()"
-          type="button"
-          (click)="select(conversation)"
-          class="w-full text-left px-4 py-3 border-b hover:bg-gray-50"
-          [class.bg-blue-50]="selected()?.id === conversation.id">
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-medium truncate">{{ conversation.customerName || 'Client' }}</span>
-            <span class="text-[11px] px-2 py-0.5 rounded-full whitespace-nowrap"
-                  [ngClass]="statusClass(conversation.status)">
-              {{ statusLabel(conversation.status) }}
-            </span>
+        <button *ngFor="let conversation of conversations()"
+                type="button"
+                (click)="select(conversation)"
+                class="flex w-full items-start gap-3 border-b border-slate-100 px-4 py-3.5 text-left transition hover:bg-slate-50"
+                [class.bg-indigo-50]="selected()?.id === conversation.id">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700">
+            {{ (conversation.customerName || 'C').charAt(0).toUpperCase() }}
           </div>
-          <div class="text-xs text-gray-500 mt-1 flex items-center justify-between gap-2">
-            <span class="truncate">{{ conversation.assignedAgentName || 'Non assignee' }}</span>
-            <span>{{ conversation.updatedAt | date:'dd/MM HH:mm' }}</span>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="truncate text-sm font-medium text-slate-900">{{ conversation.customerName || 'Client' }}</span>
+              <span class="badge" [ngClass]="statusClass(conversation.status)">
+                {{ statusLabel(conversation.status) }}
+              </span>
+            </div>
+            <div class="mt-1 flex items-center justify-between gap-2 text-xs text-slate-500">
+              <span class="truncate">{{ conversation.assignedAgentName || 'Non assignée' }}</span>
+              <span class="whitespace-nowrap">{{ conversation.updatedAt | date:'dd/MM HH:mm' }}</span>
+            </div>
           </div>
         </button>
       </div>
     </aside>
 
-    <section class="bg-white rounded shadow flex flex-col min-h-0" *ngIf="selected() as conversation; else noSelection">
-      <header class="px-4 py-3 border-b flex flex-col gap-2">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <h2 class="font-semibold text-lg">{{ conversation.customerName || 'Client' }}</h2>
-            <span class="text-xs px-2 py-0.5 rounded-full"
-                  [ngClass]="statusClass(conversation.status)">
+    <section class="card flex min-h-0 flex-col overflow-hidden" *ngIf="selected() as conversation; else noSelection">
+      <header class="border-b border-slate-100 px-4 py-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <h2 class="text-base font-semibold text-slate-900">{{ conversation.customerName || 'Client' }}</h2>
+            <span class="badge" [ngClass]="statusClass(conversation.status)">
               {{ statusLabel(conversation.status) }}
             </span>
           </div>
           <div class="flex flex-wrap gap-2">
-            <button
-              *ngIf="canTakeOver()"
-              type="button"
-              (click)="takeOver()"
-              class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded text-sm">
+            <button *ngIf="canTakeOver()" type="button" (click)="takeOver()" class="btn btn-primary btn-sm">
               Prendre en charge
             </button>
-            <button
-              *ngIf="canRelease()"
-              type="button"
-              (click)="releaseToAi()"
-              class="bg-gray-200 hover:bg-gray-300 px-3 py-1.5 rounded text-sm">
-              Rendre a l'IA
+            <button *ngIf="canRelease()" type="button" (click)="releaseToAi()" class="btn btn-secondary btn-sm">
+              Rendre à l'IA
             </button>
-            <button
-              *ngIf="!isClosed()"
-              type="button"
-              (click)="closeConversation()"
-              class="bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded text-sm">
-              Cloturer
+            <button *ngIf="!isClosed()" type="button" (click)="closeConversation()" class="btn btn-danger btn-sm">
+              Clôturer
             </button>
           </div>
         </div>
-        <div class="text-xs text-gray-500">
+        <p class="mt-1.5 text-xs text-slate-500">
           Agent : {{ conversation.assignedAgentName || 'aucun' }}
-        </div>
+        </p>
       </header>
 
-      <div class="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-50">
-        <div *ngIf="messages().length === 0" class="text-sm text-gray-500 text-center mt-8">
+      <div class="flex-1 space-y-3 overflow-y-auto bg-slate-50/70 p-4">
+        <div *ngIf="messages().length === 0" class="mt-10 text-center text-sm text-slate-400">
           Aucun message dans cette conversation.
         </div>
-        <div
-          *ngFor="let message of messages()"
-          class="flex"
-          [class.justify-end]="message.senderType === 'HUMAN'">
-          <div class="max-w-[80%] rounded-lg px-3 py-2 text-sm"
+        <div *ngFor="let message of messages()"
+             class="flex"
+             [class.justify-end]="message.senderType === 'HUMAN'"
+             [class.justify-center]="message.senderType === 'SYSTEM'">
+          <div class="max-w-[80%] rounded-2xl px-3.5 py-2.5 text-sm"
                [ngClass]="bubbleClass(message)">
-            <div class="text-[11px] opacity-70 mb-1">
+            <div class="mb-1 text-[11px] opacity-70">
               {{ senderLabel(message) }} &middot; {{ message.createdAt | date:'dd/MM HH:mm' }}
             </div>
-            <div class="whitespace-pre-wrap break-words">{{ message.content }}</div>
+            <div class="break-words whitespace-pre-wrap">{{ message.content }}</div>
           </div>
         </div>
         <div #messagesEnd></div>
       </div>
 
-      <footer class="border-t p-3">
+      <footer class="border-t border-slate-100 p-3">
         <div *ngIf="!isClosed(); else closedConversation">
-          <textarea
-            [ngModel]="draft()"
-            (ngModelChange)="draft.set($event)"
-            (keydown)="onReplyKeydown($event)"
-            rows="2"
-            placeholder="Repondre au client... (Entree pour envoyer, Maj+Entree pour un saut de ligne)"
-            class="w-full border rounded p-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
-          <div class="flex items-center justify-between mt-2">
-            <span class="text-xs text-gray-500">
-              L'envoi d'une reponse prend automatiquement en charge la conversation.
+          <textarea [ngModel]="draft()" (ngModelChange)="draft.set($event)"
+                    (keydown)="onReplyKeydown($event)"
+                    rows="2"
+                    placeholder="Répondre au client... (Entrée pour envoyer, Maj+Entrée pour un saut de ligne)"
+                    class="input resize-none"></textarea>
+          <div class="mt-2 flex items-center justify-between gap-3">
+            <span class="text-xs text-slate-400">
+              L'envoi d'une réponse prend automatiquement en charge la conversation.
             </span>
-            <button
-              type="button"
-              (click)="send()"
-              [disabled]="sending() || !draft().trim()"
-              class="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white px-4 py-2 rounded text-sm">
+            <button type="button" (click)="send()" [disabled]="sending() || !draft().trim()" class="btn btn-primary btn-sm">
               {{ sending() ? 'Envoi...' : 'Envoyer' }}
             </button>
           </div>
         </div>
         <ng-template #closedConversation>
-          <p class="text-sm text-gray-500">Cette conversation est cloturee.</p>
+          <p class="py-1 text-sm text-slate-500">Cette conversation est clôturée.</p>
         </ng-template>
       </footer>
     </section>
 
     <ng-template #noSelection>
-      <section class="bg-white rounded shadow flex items-center justify-center text-sm text-gray-500">
-        Selectionnez une conversation pour afficher les messages.
+      <section class="card flex flex-col items-center justify-center gap-3 p-8 text-center">
+        <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+          <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.4 0-2.7-.3-3.9-.9L4 21l1.4-4.2A8.5 8.5 0 1 1 21 12Z" />
+          </svg>
+        </div>
+        <p class="text-sm text-slate-500">Sélectionnez une conversation pour afficher les messages.</p>
       </section>
     </ng-template>
   </div>
+
+  <app-confirm-dialog [open]="confirmClose()"
+                      title="Clôturer la conversation"
+                      message="Clôturer cette conversation ? Le client ne pourra plus échanger avec l'assistant ni avec un vendeur."
+                      confirmLabel="Clôturer"
+                      cancelLabel="Annuler"
+                      (confirmed)="confirmCloseConversation()"
+                      (cancelled)="dismissClose()" />
 </div>
