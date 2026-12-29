@@ -2,15 +2,22 @@ package com.bassim.assistantvendeuria.services;
 
 import com.bassim.assistantvendeuria.dto.CustomerRequestDTO;
 import com.bassim.assistantvendeuria.dto.CustomerResponseDTO;
+import com.bassim.assistantvendeuria.entities.Conversation;
 import com.bassim.assistantvendeuria.entities.Customer;
+import com.bassim.assistantvendeuria.entities.Order;
 import com.bassim.assistantvendeuria.exception.ResourceAlreadyExistsException;
+import com.bassim.assistantvendeuria.exception.ResourceNotFoundException;
+import com.bassim.assistantvendeuria.repositories.ConversationRepository;
 import com.bassim.assistantvendeuria.repositories.CustomerRepository;
+import com.bassim.assistantvendeuria.repositories.MessageRepository;
+import com.bassim.assistantvendeuria.repositories.OrderRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,6 +32,15 @@ class CustomerServiceTest {
 
     @Mock
     private CustomerRepository repository;
+
+    @Mock
+    private OrderRepository orderRepository;
+
+    @Mock
+    private ConversationRepository conversationRepository;
+
+    @Mock
+    private MessageRepository messageRepository;
 
     @InjectMocks
     private CustomerService service;
@@ -90,5 +106,40 @@ class CustomerServiceTest {
         assertThat(customer.getTelegramUsername()).isEqualTo("nouveau");
         assertThat(customer.getFullName()).isEqualTo("Nouveau Nom");
         verify(repository).save(existing);
+    }
+
+    @Test
+    void deleteRemovesLinkedMessagesConversationsAndOrdersFirst() {
+        Customer customer = new Customer();
+        customer.setId(38L);
+        Conversation first = new Conversation();
+        first.setId(10L);
+        Conversation second = new Conversation();
+        second.setId(11L);
+        Order order = new Order();
+        order.setId(20L);
+
+        when(repository.findById(38L)).thenReturn(Optional.of(customer));
+        when(conversationRepository.findByCustomer_IdOrderByUpdatedAtDesc(38L))
+                .thenReturn(List.of(first, second));
+        when(orderRepository.findByCustomer(customer)).thenReturn(List.of(order));
+
+        service.delete(38L);
+
+        verify(messageRepository).deleteByConversation_Id(10L);
+        verify(messageRepository).deleteByConversation_Id(11L);
+        verify(conversationRepository).deleteAll(List.of(first, second));
+        verify(orderRepository).deleteAll(List.of(order));
+        verify(repository).delete(customer);
+    }
+
+    @Test
+    void deleteUnknownCustomerThrowsNotFound() {
+        when(repository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.delete(99L))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("99");
+        verify(repository, never()).delete(any(Customer.class));
     }
 }

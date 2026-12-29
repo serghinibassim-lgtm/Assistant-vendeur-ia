@@ -29,6 +29,12 @@ public class StockService {
         this.productRepository = productRepository;
     }
 
+    public List<StockResponseDTO> findAll() {
+        return stockRepository.findAll().stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
     public StockResponseDTO getStock(Long productId) {
         Stock s = stockRepository.findByProduct_Id(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Stock introuvable pour le produit : " + productId));

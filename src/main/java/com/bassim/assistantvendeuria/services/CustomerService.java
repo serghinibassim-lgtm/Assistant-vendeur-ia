@@ -2,10 +2,15 @@ package com.bassim.assistantvendeuria.services;
 
 import com.bassim.assistantvendeuria.dto.CustomerRequestDTO;
 import com.bassim.assistantvendeuria.dto.CustomerResponseDTO;
+import com.bassim.assistantvendeuria.entities.Conversation;
 import com.bassim.assistantvendeuria.entities.Customer;
+import com.bassim.assistantvendeuria.entities.Order;
 import com.bassim.assistantvendeuria.exception.ResourceAlreadyExistsException;
 import com.bassim.assistantvendeuria.exception.ResourceNotFoundException;
+import com.bassim.assistantvendeuria.repositories.ConversationRepository;
 import com.bassim.assistantvendeuria.repositories.CustomerRepository;
+import com.bassim.assistantvendeuria.repositories.MessageRepository;
+import com.bassim.assistantvendeuria.repositories.OrderRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -16,9 +21,18 @@ import java.util.List;
 public class CustomerService {
 
     private final CustomerRepository repository;
+    private final OrderRepository orderRepository;
+    private final ConversationRepository conversationRepository;
+    private final MessageRepository messageRepository;
 
-    public CustomerService(CustomerRepository repository) {
+    public CustomerService(CustomerRepository repository,
+                           OrderRepository orderRepository,
+                           ConversationRepository conversationRepository,
+                           MessageRepository messageRepository) {
         this.repository = repository;
+        this.orderRepository = orderRepository;
+        this.conversationRepository = conversationRepository;
+        this.messageRepository = messageRepository;
     }
 
     @Transactional
@@ -79,12 +93,32 @@ public class CustomerService {
         return toResponse(repository.save(customer));
     }
 
+    /**
+     * Supprime le client ainsi que ses donnees liees (messages, conversations, commandes)
+     * pour respecter les contraintes de cle etrangere.
+     */
     @Transactional
     public void delete(Long id) {
-        if (!repository.existsById(id)) {
-            throw new ResourceNotFoundException("Client introuvable : " + id);
+        Customer customer = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Client introuvable : " + id));
+
+        List<Conversation> conversations = conversationRepository.findByCustomer_IdOrderByUpdatedAtDesc(id);
+        for (Conversation conversation : conversations) {
+            messageRepository.deleteByConversation_Id(conversation.getId());
         }
-        repository.deleteById(id);
+        if (!conversations.isEmpty()) {
+            messageRepository.flush();
+            conversationRepository.deleteAll(conversations);
+            conversationRepository.flush();
+        }
+
+        List<Order> orders = orderRepository.findByCustomer(customer);
+        if (!orders.isEmpty()) {
+            orderRepository.deleteAll(orders);
+            orderRepository.flush();
+        }
+
+        repository.delete(customer);
     }
 
     private Customer getCustomer(Long id) {

@@ -19,9 +19,12 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * Orchestration des reponses de l'assistant IA.
@@ -34,6 +37,33 @@ import java.util.Optional;
 public class AiService {
 
     private static final Logger log = LoggerFactory.getLogger(AiService.class);
+
+    private static final Pattern ORDER_NUMBER_PATTERN =
+            Pattern.compile("\\bord[-\\u2010-\\u2015\\s]+[a-z0-9]{5,}\\b", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern ORDER_CLAIM_PATTERN = Pattern.compile(
+            "(commande\\s+(?:est\\s+|a\\s+(?:bien\\s+)?ete\\s+)?(?:bien\\s+)?(?:confirmee?|creee?|enregistree?|validee?|passee?)"
+                    + "|(?:j'ai|j’ai)\\s+(?:bien\\s+)?confirme[^.\\n]{0,20}commande"
+                    + "|confirmation\\s+(?:reussie|validee|acceptee)"
+                    + "|order\\s+(?:has been\\s+|is\\s+)?(?:confirmed|created|placed)"
+                    + "|(?:تم|تمت)[^\\n.!?]{0,10}(?:تاكيد|تسجيل|انشاء)[^\\n.!?]{0,10}(?:الطلب|طلب)"
+                    + "|تاكيد\\s+الطلب)");
+
+    static boolean isUnverifiedOrderConfirmation(String answer, boolean orderConfirmed,
+                                                 boolean orderNumberAuthorized) {
+        if (!StringUtils.hasText(answer)) {
+            return false;
+        }
+        String normalized = stripAccents(answer).toLowerCase(Locale.ROOT);
+        if (!orderNumberAuthorized && ORDER_NUMBER_PATTERN.matcher(normalized).find()) {
+            return true;
+        }
+        return !orderConfirmed && ORDER_CLAIM_PATTERN.matcher(normalized).find();
+    }
+
+    private static String stripAccents(String value) {
+        return Normalizer.normalize(value, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+    }
 
     private final ObjectProvider<ChatClient.Builder> chatClientBuilderProvider;
     private final MessageService messageService;
@@ -119,7 +149,14 @@ public class AiService {
                 log.warn("Le modele IA a retourne une reponse vide pour la conversation {}", conversationId);
                 return Optional.empty();
             }
-            return Optional.of(answer.trim());
+            String finalAnswer = answer.trim();
+            if (isUnverifiedOrderConfirmation(finalAnswer,
+                    tools.isOrderConfirmed(), tools.isOrderNumberAuthorized())) {
+                log.warn("Reponse IA bloquee : commande/numero de commande non verifie par un outil "
+                        + "(conversation {})", conversationId);
+                return Optional.of(settings.fallbackMessage());
+            }
+            return Optional.of(finalAnswer);
         } catch (RuntimeException ex) {
             log.warn("Echec de l'appel IA pour la conversation {} : {}", conversationId, ex.getMessage());
             log.debug("Detail de l'erreur IA", ex);

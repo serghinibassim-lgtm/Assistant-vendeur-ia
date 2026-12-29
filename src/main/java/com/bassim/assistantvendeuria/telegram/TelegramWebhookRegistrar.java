@@ -26,6 +26,10 @@ public class TelegramWebhookRegistrar implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
+        if (properties.getPolling().isEnabled()) {
+            log.info("Mode long polling Telegram actif : enregistrement du webhook ignore");
+            return;
+        }
         TelegramProperties.Webhook webhook = properties.getWebhook();
         if (!webhook.isAutoRegister()) {
             return;

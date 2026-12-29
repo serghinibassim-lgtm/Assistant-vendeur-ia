@@ -18,6 +18,14 @@ IMAGE="cloudflare/cloudflared:latest"
 die() { echo "✗ $*" >&2; exit 1; }
 
 [ -f "$PROPS" ] || die "fichier introuvable : $PROPS"
+
+POLLING=$(grep '^telegram.polling.enabled=' "$PROPS" | cut -d= -f2- || true)
+if [ "$POLLING" = "true" ]; then
+  echo "✓ Mode long polling Telegram actif : aucun tunnel ni webhook n'est necessaire."
+  echo "  Le backend recupere directement les messages via getUpdates."
+  exit 0
+fi
+
 command -v docker >/dev/null || die "docker est requis"
 command -v curl >/dev/null || die "curl est requis"
 

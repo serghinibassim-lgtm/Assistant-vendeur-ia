@@ -6,6 +6,7 @@ import com.bassim.assistantvendeuria.telegram.dto.SendMessageRequest;
 import com.bassim.assistantvendeuria.telegram.dto.SetWebhookRequest;
 import com.bassim.assistantvendeuria.telegram.dto.TelegramApiResponse;
 import com.bassim.assistantvendeuria.telegram.dto.TelegramSentMessage;
+import com.bassim.assistantvendeuria.telegram.dto.TelegramUpdate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.ParameterizedTypeReference;
@@ -20,7 +21,9 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -89,6 +92,44 @@ public class TelegramBotClient {
                 .uri(URI.create(endpoint("answerCallbackQuery")))
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(request)
+                .retrieve()
+                .body(new ParameterizedTypeReference<TelegramApiResponse<Boolean>>() {}));
+    }
+
+    /**
+     * Long polling : recupere les updates en attente (bloque jusqu'a timeoutSeconds).
+     */
+    public List<TelegramUpdate> getUpdates(Long offset, int timeoutSeconds) {
+        if (!isConfigured()) {
+            return List.of();
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (offset != null && offset > 0) {
+            body.put("offset", offset);
+        }
+        body.put("timeout", Math.max(0, timeoutSeconds));
+        body.put("allowed_updates", List.of("message", "callback_query"));
+
+        List<TelegramUpdate> updates = executeWithRetry("getUpdates", () -> restClient.post()
+                .uri(URI.create(endpoint("getUpdates")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(new ParameterizedTypeReference<TelegramApiResponse<List<TelegramUpdate>>>() {}));
+        return updates != null ? updates : List.of();
+    }
+
+    /**
+     * Desactive le webhook pour pouvoir utiliser getUpdates (long polling).
+     */
+    public void deleteWebhook() {
+        if (!isConfigured()) {
+            return;
+        }
+        executeWithRetry("deleteWebhook", () -> restClient.post()
+                .uri(URI.create(endpoint("deleteWebhook")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("drop_pending_updates", false))
                 .retrieve()
                 .body(new ParameterizedTypeReference<TelegramApiResponse<Boolean>>() {}));
     }

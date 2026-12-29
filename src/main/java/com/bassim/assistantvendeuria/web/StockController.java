@@ -20,6 +20,11 @@ public class StockController {
         this.service = service;
     }
 
+    @GetMapping
+    public ResponseEntity<List<StockResponseDTO>> findAll() {
+        return ResponseEntity.ok(service.findAll());
+    }
+
     @GetMapping("/{productId}")
     public ResponseEntity<StockResponseDTO> get(@PathVariable Long productId) {
         return ResponseEntity.ok(service.getStock(productId));

@@ -13,6 +13,21 @@ public class TelegramProperties {
 
     private final Bot bot = new Bot();
     private final Webhook webhook = new Webhook();
+    private final Polling polling = new Polling();
+
+    @Getter
+    @Setter
+    public static class Polling {
+        /**
+         * Mode long polling (getUpdates) : pratique en local, ne necessite
+         * aucun tunnel HTTPS ni webhook public.
+         */
+        private boolean enabled = false;
+        /** Duree du long polling cote Telegram (secondes). */
+        private int timeoutSeconds = 5;
+        /** Pause avant de retenter apres une erreur reseau/API. */
+        private long errorBackoffMs = 3000;
+    }
 
     @Getter
     @Setter

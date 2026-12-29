@@ -13,4 +13,6 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
     Optional<Message> findByConversation_IdAndTelegramMessageId(Long conversationId, Long telegramMessageId);
 
     long countByConversation_Id(Long conversationId);
+
+    void deleteByConversation_Id(Long conversationId);
 }

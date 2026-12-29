@@ -54,7 +54,7 @@ import java.util.stream.Collectors;
 public class DataInitializer implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
-    private static final String DEMO_PASSWORD = "Password123";
+    private static final String DEMO_PASSWORD = "Password123!";
     private static final Set<String> DASHBOARD_USER_EMAILS = Set.of(
             "bassim1@gmail.com",
             "bassim2@gmail.com",
@@ -181,7 +181,15 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private User ensureDashboardUser(String firstname, String lastname, String email, Role role) {
-        return userRepository.findByEmail(email).orElseGet(() -> {
+        return userRepository.findByEmail(email).map(existing -> {
+            if (existing.getPassword() == null
+                    || !passwordEncoder.matches(DEMO_PASSWORD, existing.getPassword())) {
+                existing.setPassword(passwordEncoder.encode(DEMO_PASSWORD));
+                log.info("Mot de passe du compte de demonstration {} resynchronise.", email);
+                return userRepository.save(existing);
+            }
+            return existing;
+        }).orElseGet(() -> {
             User user = User.builder()
                     .firstname(firstname)
                     .lastname(lastname)

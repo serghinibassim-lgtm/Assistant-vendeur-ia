@@ -56,6 +56,10 @@ public class SalesTools {
     private final PendingOrderService pendingOrderService;
     private final AssistantSettingsService.RuntimeSettings settings;
 
+    /** Trace des appels d'outils du tour courant pour verifier les reponses du modele. */
+    private volatile boolean orderConfirmed;
+    private volatile boolean orderNumberAuthorized;
+
     public SalesTools(Long conversationId,
                       Long customerId,
                       ProductService productService,
@@ -227,7 +231,10 @@ public class SalesTools {
         try {
             OrderResponseDTO order = orderService.create(
                     new com.bassim.assistantvendeuria.dto.OrderRequestDTO(draft.customerId(), items));
-            return OrderConfirmation.success(order);
+            OrderConfirmation confirmation = OrderConfirmation.success(order);
+            orderConfirmed = true;
+            orderNumberAuthorized = true;
+            return confirmation;
         } catch (BusinessException | ResourceNotFoundException ex) {
             return OrderConfirmation.failure("La commande n'a pas pu etre creee : " + ex.getMessage());
         }
@@ -248,6 +255,7 @@ public class SalesTools {
             if (!customerId.equals(order.customerId())) {
                 return null;
             }
+            orderNumberAuthorized = true;
             return new OrderStatusView(order.orderNumber(), order.status(), order.total(),
                     order.createdAt(), order.items().stream()
                             .map(i -> new OrderLineView(i.productId(), i.productName(), i.quantity(),
@@ -271,6 +279,16 @@ public class SalesTools {
         } catch (BusinessException | ResourceNotFoundException ex) {
             return new ToolResult(false, "Transfert impossible : " + ex.getMessage());
         }
+    }
+
+    /** Vrai si confirm_order a reellement cree une commande pendant ce tour. */
+    public boolean isOrderConfirmed() {
+        return orderConfirmed;
+    }
+
+    /** Vrai si un numero de commande provient d'un outil (confirmation ou suivi). */
+    public boolean isOrderNumberAuthorized() {
+        return orderNumberAuthorized;
     }
 
     private int stockQuantity(Long productId) {
